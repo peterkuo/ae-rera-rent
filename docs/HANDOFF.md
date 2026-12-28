@@ -50,3 +50,11 @@
 - **待辦（GH 單線解耦）**：**待 GH 發布員統一建倉（`peterkuo/ae-rera-rent`，Public）、推送 `main`、啟用 GitHub Pages（`main` `/` 根目錄）與投遞 `directory-queue`（標註 `data-region="AE"`、`Beta` 標籤）**。
 - **預計 Pages 正式網址**：`https://peterkuo.github.io/ae-rera-rent/`
 - **Local 測試清單**：已透過 `catalog.mjs --add ae-rera-rent "Dubai RERA Rent Cap Calc"` 登記。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-28T02:18:48.072Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/ae-rera-rent（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/ae-rera-rent/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs ae-rera-rent --sync --queue` 投遞至 `webApps` 待合批收錄。
