@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="AE">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="ae-rera-rent — a simple offline counter for phones, tablets and desktops.">
+  <meta name="description" content="Dubai RERA Rent Increase Cap calculator (Decree 43/2013 slabs: 0%/5%/10%/15%/20%), 90-day written notice deadline (Law 33/2008), and Ejari cheque split. 100% offline.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ae-rera-rent">
-  <meta property="og:description" content="ae-rera-rent — a simple offline counter for phones, tablets and desktops.">
-  <title>ae-rera-rent</title>
+  <meta property="og:title" content="Dubai RERA Rent Cap Calc">
+  <meta property="og:description" content="Calculate Dubai RERA rent increase caps (Decree 43/2013), 90-day Ejari notice deadlines, and cheque splits offline.">
+  <title>Dubai RERA Rent Cap Calc</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-192.png">
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
   <script defer src="./download.js"></script>
@@ -25,28 +26,228 @@
 </head>
 <body>
   <main>
-    <header>
-      <strong dir="ltr">ae-rera-rent</strong>
-      <small id="version" dir="ltr"></small>
-      <button id="help" aria-label="Help" aria-haspopup="dialog">?</button>
+    <header class="topbar">
+      <div class="brand">
+        <strong id="appTitle" data-text="appTitle">Dubai RERA Rent Cap Calc</strong>
+        <span class="region-badge" data-text="regionBadge">AE · Dubai</span>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="beta-tag">· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <button id="help" type="button" aria-label="Help &amp; RERA Rules" aria-haspopup="dialog">?</button>
     </header>
-    <output id="value" dir="ltr">0</output>
-    <section dir="ltr">
-      <button id="subtract" aria-label="−1">−</button>
-      <button id="add" aria-label="+1">+</button>
+
+    <div id="lawReviewBanner" class="law-banner" role="status" hidden></div>
+
+    <section class="print-header" aria-hidden="true">
+      <h1 data-text="printTitle">Dubai RERA Rent Cap &amp; 90-Day Notice Summary</h1>
+      <p data-text="printSubtitle">Dubai Decree No. 43 of 2013 · Law No. 33 of 2008 (Art. 14) · DLD / RERA</p>
+      <p id="printInputsSummary" class="print-meta"></p>
     </section>
-    <button id="reset" data-text="clear">Clear</button>
+
+    <div class="workspace">
+      <section class="card hero-card" aria-live="polite">
+        <div class="hero-head">
+          <span id="heroLabel" class="label" data-text="heroLabel">Max Legal Renewal Rent</span>
+          <span id="capBadge" class="cap-badge" dir="auto">10% Max Cap</span>
+        </div>
+
+        <div class="hero-metric-row">
+          <output id="heroRent" dir="auto">AED 99,000</output>
+          <div id="heroSub" class="hero-sub" dir="auto">+AED 9,000 (10%) · AED 8,250/mo</div>
+        </div>
+
+        <div id="proposedVerdict" class="verdict-strip is-over">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.8" fill="currentColor"/></svg>
+          <span id="proposedVerdictText"></span>
+        </div>
+
+        <div class="breakdown-grid">
+          <div class="bd-cell">
+            <span data-text="bdBelowAvg">Below RERA Avg</span>
+            <strong id="bdBelowVal" class="num" dir="ltr">21.7%</strong>
+          </div>
+          <div class="bd-cell">
+            <span data-text="bdStatCap">Index Cap</span>
+            <strong id="bdCapVal" class="num" dir="ltr">10%</strong>
+          </div>
+          <div class="bd-cell">
+            <span data-text="bdDeadline">90-Day Deadline</span>
+            <strong id="bdDeadlineVal" class="num" dir="ltr">—</strong>
+          </div>
+          <div class="bd-cell">
+            <span data-text="bdCheques">Cheque Plan</span>
+            <strong id="bdChequesVal" class="num" dir="auto">4 × AED 24,750</strong>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <button id="shareBtn" type="button" class="btn-primary" data-role="share">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4"/><path d="M15.4 6.5l-6.8 4"/></svg>
+            <span data-text="share">Share</span>
+          </button>
+          <button id="copySummaryBtn" type="button" class="btn-secondary">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span data-text="copySummary">Copy summary</span>
+          </button>
+          <button id="printBtn" type="button" class="btn-secondary">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>
+            <span data-text="printReport">Print / A4</span>
+          </button>
+        </div>
+
+        <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button id="tabInputs" type="button" role="tab" aria-selected="true" aria-controls="panelInputs" data-text="tabInputs">Rent &amp; Index</button>
+        <button id="tabDetails" type="button" role="tab" aria-selected="false" aria-controls="panelDetails" data-text="tabDetails">90-Day &amp; Cheques</button>
+      </nav>
+
+      <section id="panelInputs" class="card panel is-active" aria-labelledby="tabInputs">
+        <div class="field-group">
+          <div class="field">
+            <label for="currentRent" class="label" data-text="currentRentLabel">Current Annual Rent (AED)</label>
+            <div class="input-box" dir="ltr">
+              <button id="rentDown" type="button" class="step-btn" aria-label="-5,000 AED">−5k</button>
+              <input id="currentRent" type="number" inputmode="decimal" min="0" max="100000000" step="1000" size="1" value="90000">
+              <button id="rentUp" type="button" class="step-btn" aria-label="+5,000 AED">+5k</button>
+            </div>
+            <div class="chip-row" role="group" aria-label="Current rent presets">
+              <button type="button" class="chip-btn" data-cur-preset="65000">65k</button>
+              <button type="button" class="chip-btn" data-cur-preset="90000">90k</button>
+              <button type="button" class="chip-btn" data-cur-preset="120000">120k</button>
+              <button type="button" class="chip-btn" data-cur-preset="180000">180k</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="marketIndexAvg" class="label" data-text="indexAvgLabel">RERA Rental Index Avg (AED)</label>
+            <div class="input-box" dir="ltr">
+              <span class="unit-tag" data-text="currencyCode">AED</span>
+              <input id="marketIndexAvg" type="number" inputmode="decimal" min="0" max="100000000" step="1000" size="1" value="115000">
+            </div>
+            <div class="chip-row" role="group" aria-label="RERA index presets">
+              <button type="button" class="chip-btn" data-idx-preset="85000">85k</button>
+              <button type="button" class="chip-btn" data-idx-preset="115000">115k</button>
+              <button type="button" class="chip-btn" data-idx-preset="150000">150k</button>
+              <button type="button" class="chip-btn" data-idx-preset="220000">220k</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="proposedRent" class="label" data-text="proposedRentLabel">Landlord Proposed Rent (AED, optional)</label>
+            <div class="input-box" dir="ltr">
+              <span class="unit-tag" data-text="currencyCode">AED</span>
+              <input id="proposedRent" type="number" inputmode="decimal" min="0" max="100000000" step="500" size="1" value="110000" placeholder="110000">
+            </div>
+          </div>
+
+          <div class="date-grid">
+            <div class="field">
+              <label for="leaseExpiry" class="label" data-text="leaseExpiryLabel">Ejari Lease Expiry Date</label>
+              <div class="input-box" dir="ltr">
+                <input id="leaseExpiry" type="date" size="1">
+              </div>
+            </div>
+            <div class="field">
+              <label for="noticeSentDate" class="label" data-text="noticeSentLabel">Written Notice Sent (optional)</label>
+              <div class="input-box" dir="ltr">
+                <input id="noticeSentDate" type="date" size="1">
+                <button id="clearNoticeBtn" type="button" class="step-btn" data-text="clearNoticeDate">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label" data-text="chequesLabel">Annual Cheque Schedule</span>
+            <div class="chq-row" role="group" aria-label="Cheques">
+              <button type="button" class="chq-btn" data-cheques="1" aria-pressed="false">1</button>
+              <button type="button" class="chq-btn" data-cheques="2" aria-pressed="false">2</button>
+              <button type="button" class="chq-btn" data-cheques="4" aria-pressed="true">4</button>
+              <button type="button" class="chq-btn" data-cheques="6" aria-pressed="false">6</button>
+              <button type="button" class="chq-btn" data-cheques="12" aria-pressed="false">12</button>
+            </div>
+          </div>
+
+          <details id="exceptionDetails" class="exception-box">
+            <summary data-text="exceptionSummary">Contract notice exception (Law 33/2008 Art. 14)</summary>
+            <div class="exception-body">
+              <label class="check-row">
+                <input id="customNoticeEnabled" type="checkbox">
+                <span data-text="customNoticeToggle">Contract specifies custom written notice period</span>
+              </label>
+              <div id="customDaysWrap" class="field" hidden>
+                <label for="customNoticeDays" class="label" data-text="customNoticeDaysLabel">Custom notice days before expiry</label>
+                <div class="input-box" dir="ltr">
+                  <input id="customNoticeDays" type="number" inputmode="numeric" min="1" max="365" step="1" size="1" value="90">
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="utility-row">
+            <button id="sampleBtn" type="button" class="btn-secondary" data-text="loadSample">Load Sample</button>
+            <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="panelDetails" class="panel details-col" aria-labelledby="tabDetails">
+        <div class="details-top-grid">
+          <div class="card detail-card">
+            <div class="detail-head">
+              <h2 class="card-subtitle" data-text="noticeCardTitle">90-Day Written Notice Check</h2>
+              <button id="copyNoticeBtn" type="button" class="btn-secondary btn-compact" data-text="copyNoticeBtn">Copy notice check</button>
+            </div>
+            <dl class="notice-dl">
+              <div>
+                <dt id="noticeDeadlineLabel">Last valid notice date (90d prior)</dt>
+                <dd id="noticeDeadlineVal" class="num" dir="ltr">—</dd>
+              </div>
+              <div>
+                <dt data-text="noticeSentMetaLabel">Notice delivered</dt>
+                <dd id="noticeSentVal" class="num">—</dd>
+              </div>
+            </dl>
+            <p id="noticeStatusNote" class="notice-note"></p>
+          </div>
+
+          <div class="card detail-card">
+            <h2 class="card-subtitle" data-text="chequeCardTitle">Ejari Cheque Split (Zero-Fils Rounding)</h2>
+            <ul id="chequeList" class="cheque-list"></ul>
+          </div>
+        </div>
+
+        <div class="card detail-card">
+          <h2 class="card-subtitle" data-text="slabCardTitle">Dubai Decree 43/2013 Rent Increase Slabs</h2>
+          <div id="slabStrip" class="slab-strip">
+            <div class="slab-item" data-slab="slab0"><strong class="num" dir="ltr">0%</strong><span data-text="slab0Range">Up to 10% below avg</span></div>
+            <div class="slab-item" data-slab="slab1"><strong class="num" dir="ltr">5%</strong><span data-text="slab1Range">11% to 20% below avg</span></div>
+            <div class="slab-item" data-slab="slab2"><strong class="num" dir="ltr">10%</strong><span data-text="slab2Range">21% to 30% below avg</span></div>
+            <div class="slab-item" data-slab="slab3"><strong class="num" dir="ltr">15%</strong><span data-text="slab3Range">31% to 40% below avg</span></div>
+            <div class="slab-item" data-slab="slab4"><strong class="num" dir="ltr">20%</strong><span data-text="slab4Range">More than 40% below avg</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
+
   <dialog aria-labelledby="guide">
     <form method="dialog">
-      <h2 id="guide" data-text="help">Help</h2>
+      <h2 id="guide" data-text="help">Help &amp; RERA Rules</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
     <div class="lang-row">
       <label for="language" data-text="language">Language</label>
       <select id="language" aria-label="Language"></select>
     </div>
-    <button id="share" type="button" data-text="share">Share</button>
+    <h3 data-text="rulesHeading">Dubai RERA Legal Basis (2025–2026)</h3>
+    <p data-text="rulesBody"></p>
+    <h3 data-text="regionHeading">Applicable Region &amp; Disclaimer</h3>
+    <p data-text="regionBody"></p>
     <!-- web:install -->
     <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
     <p data-text="browserUpdates"></p>
@@ -77,6 +278,10 @@
       </div>
     </footer>
   </dialog>
-  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="undoBtn" type="button" hidden data-text="undo">Undo</button>
+  </div>
 </body>
 </html>

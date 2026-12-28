@@ -1,45 +1,41 @@
-# ae-rera-rent
+# Dubai RERA Rent Cap Calc
 
-A starter counter for iPhone, iPad, Android phones and tablets, and desktop browsers. Press + or − to count. Clear resets the value. The count is kept in memory.
+**Dubai RERA Rent Cap Calc** (`ae-rera-rent`) is a fast, 100% offline-capable Dubai tenancy renewal calculator covering:
 
-## Page views
+- **Dubai Decree No. 43 of 2013 (RERA Rent Increase Index Slabs)**:
+  - Up to 10% below RERA average (or above): **0%** max increase
+  - 11% to 20% below average: **5%** max increase
+  - 21% to 30% below average: **10%** max increase
+  - 31% to 40% below average: **15%** max increase
+  - More than 40% below average: **20%** max increase
+- **90-Day Written Notice Check (Law No. 26 of 2007 as amended by Law No. 33 of 2008, Art. 14)**: Exact `Date.UTC()` deadline calculation (`Ejari Expiry − 90 days`), timely vs. late notice enforceability check, and an optional collapsed contract-exception override.
+- **Landlord Offer Check & Ejari Cheque Split**: Compare the landlord's proposed rent against the legal cap and split the renewal total across `1 / 2 / 4 / 6 / 12` cheques in integer fils with zero rounding discrepancy.
 
-On the official site, [GoatCounter](https://www.goatcounter.com/help/privacy) counts online page visits under the fixed path `/ae-rera-rent/`. The request uses a fixed title and a random cache buster. It excludes URL parameters, fragments, user input and actions. Local previews, offline launches and downloaded files skip counting.
+- **Live site (pending GH release)**: `https://peterkuo.github.io/ae-rera-rent/`
+- **Public directory**: [TaiOne Web Apps](https://peterkuo.github.io/webApps/)
 
-## Updates and offline use
+## Platforms & Offline Use
 
-Browser tabs check for a new release each time you open or reload the page. An installed app keeps a separate copy. Use **? → Check for updates and install** in the installed app to upgrade it. If you have work in progress, reopen the app after finishing. Both modes can use their last complete copy offline. Clearing site data can remove cached versions.
+- Works in modern browsers on iPhone, iPad, Android, and desktop, with full `@media print` A4 summary support.
+- Add to Home Screen via Safari (Share → Add to Home Screen) or Chrome (⋮ → Install / Add to Home screen).
+- Download `offline.html` from the `?` Help dialog (or press `Ctrl+S` / `⌘S`) for a zero-dependency single-file copy that runs offline without CDN requests.
 
-To keep a version, download its offline HTML before updating. The saved file stays on that version even when connected to the internet. Keep the old file and download a new copy after updating the website.
+## Languages & Region
 
-With the page focused, use Ctrl+S, ⌘S or **? → Download offline HTML**. Open the saved file in a browser with JavaScript enabled. Download it again for updates.
+- **Applicable region**: Dubai, United Arab Emirates (`AE`) only.
+- **Beta UI languages**: Arabic (`ar`, full RTL layout) and English (`en`), with unsupported primary browser languages falling back to English.
 
-For iPhone and iPad, use Safari’s Share menu and Add to Home Screen. For Android phones and tablets, open Chrome’s menu and choose Install or Add to Home screen. Launch once online to cache the app.
+## Privacy & Disclaimer
 
-Automatic uses the browser’s primary language or English if unsupported. Choose from 18 languages. Only the language preference is saved locally.
-
-## Version history
-
-Open Help (?) and expand **Version history** while online. The three most recent older releases appear first. Choose **Open** to try a fixed version in a separate tab or **Download** to keep its standalone HTML. Each release has separate preferences. Your current tab and installed version stay in place.
-
-On an authorized release, `node tools/publish.mjs` archives the previous published build and keeps the preview number. Verify the previous deployment first. To backfill a reviewed release, run `node tools/history.mjs <full-commit-id>` with its confirmed Git ID on the history of `origin/main`. Check the resulting `history/index.json`, matching HTML, license and isolated storage. Exclude unsafe versions in `tools/blocked-versions.json` and remove their files and index entries.
+- All calculations run locally in your browser. Settings are stored only in local browser `localStorage`; nothing is uploaded.
+- Online page views on the official GitHub Pages host are counted anonymously via GoatCounter without URL query parameters or user inputs.
+- **Disclaimer**: Local estimate only based on Dubai Decree 43/2013 and Law 33/2008 (DLD / RERA 2025–2026). Not official legal, RERA Rental Dispute Center (RDC), or tax advice.
 
 ## Development
 
-Use Node.js 22.15+ or 24+ and Git. Run from the project root.
-
 ```sh
+node tools/icons.mjs
 node tools/prepare-preview.mjs
 node --test tools/verify.mjs
 node tools/preview.mjs
 ```
-
-Check that origin/main reflects the last push. The first preview uses v001. Changes after a release use its next number. Starting the preview server also prepares the version and offline build. Repeat the preparation command after edits to regenerate the download without advancing the number. An unchanged published checkout keeps its original version.
-
-Open [the preview](http://127.0.0.1:4173/). A different port can be passed as the last argument. After release authorization, use `node tools/publish.mjs` on clean main with the confirmed origin. Fill all 18 localized display names in `tools/directory-names.json` before publishing. Both Chinese entries need Chinese text. The initial test skips an entirely blank map. The publisher always checks the names before archiving or pushing and verifies the preview number against the remote. The publisher uses the sibling webapp-kit and webApps checkouts and authenticated GitHub CLI to verify the public deployment and update the shared directory. Retry the same command after fixing a failed sync. Check the live UI separately.
-
-## Author and license
-
-I write under the pen name TaiOne, which sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.
-
-[MIT License](LICENSE) · [Handoff](docs/HANDOFF.md)

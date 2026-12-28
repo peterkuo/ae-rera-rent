@@ -1,6 +1,6 @@
 {
-  "name": "ae-rera-rent",
-  "short_name": "ae-rera-rent",
+  "name": "Dubai RERA Rent Cap Calc",
+  "short_name": "RERA Rent Cap",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
