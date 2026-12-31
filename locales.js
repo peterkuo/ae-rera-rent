@@ -125,7 +125,8 @@ const messages = {
     "checking": "Checking…",
     "latest": "Already up to date.",
     "updated": "Update saved. It will apply next time you open the app.",
-    "updateFailed": "Update failed. Try again when online."
+    "updateFailed": "Update failed. Try again when online.",
+    "shareApp": "Share this app"
   },
   "ar": {
     "name": "العربية",
@@ -249,7 +250,8 @@ const messages = {
     "checking": "جارٍ التحقق…",
     "latest": "أنت تستخدم أحدث إصدار.",
     "updated": "تم حفظ التحديث وسيُطبّق عند إعادة فتح التطبيق.",
-    "updateFailed": "تعذر التحديث. حاول لاحقًا عند توفر الاتصال."
+    "updateFailed": "تعذر التحديث. حاول لاحقًا عند توفر الاتصال.",
+    "shareApp": "شارك هذا التطبيق"
   }
 };
 
