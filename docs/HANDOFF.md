@@ -2,16 +2,17 @@
 
 ## 專案定位與地區標記
 - **產品名稱**：Dubai RERA Rent Cap Calc（中文：杜拜 RERA 漲租上限與 Ejari / 阿拉伯文：سقف إيجار دبي (ريرا)）
-- **Slug / Repo**：`ae-rera-rent` / `peterkuo/ae-rera-rent`（**待 GH 發布員統一建倉、推送、啟用 Pages 與投遞 directory-queue**）
+- **Slug / Repo**：`ae-rera-rent` / `peterkuo/ae-rera-rent`（已建倉並啟用 Pages：`https://peterkuo.github.io/ae-rera-rent/`）
 - **地區分類**：**(A) 類硬法規／硬格式地區限定 App**，ISO 3166-1 alpha-2 地區代碼：**`AE`**（United Arab Emirates / Dubai，公開清單 `webApps` 標記 `data-region="AE"`）。
 - **語系政策**：Beta 期產品內文 UI 提供 `ar`（完整 RTL）+ `en`（其餘首選語系回退 `en`）；`#language` 依 R127 收折於「？」彈窗頂端；`tools/directory-names.json` 已填齊全 18 語系簡短名稱並註明適用阿聯／杜拜（轉正式版前依 `languages.md` 補齊 18 語系 UI）。
-- **目前版本**：`v001 · Beta`（`version.js` 為 `v001`，頁首純文字低調顯示 `v001 · Beta by TaiOne`）。
+- **目前版本**：`v002 · Beta`（`version.js` 為 `v002`，頁首純文字低調顯示 `v002 · Beta by TaiOne`；已完成 `calculator-kit` 同位取代換代）。
 
 ## 核心功能與雙導流規範
-- **Dubai Decree 43/2013 五段漲租上限（`calc.js`）**：依現有年租與 DLD/RERA 均價差距試算法定上限（`≤10%` → `0%`、`11–20%` → `5%`、`21–30%` → `10%`、`31–40%` → `15%`、`>40%` → `20%`），並可填入房東開價即時判定合規或超額金額。
-- **Law 33/2008 第 14 條 90 天書面通知檢查**：以 `Date.UTC()` 精確計算 Ejari 到期日前 90 天截止日（含收折的合約自訂通知天數例外開關），逾期通知清楚標示不可單方強制漲租（`0%` enforceable）。
-- **Ejari 支票拆分**：支援 `1 / 2 / 4 / 6 / 12` 張支票以整數 fils（1 AED = 100 fils）均分零尾差，並提供 `@media print` A4 報表列印與雙語文字摘要複製。
-- **法規常數 `LAW_META`（R130）**：`calc.js` 導出 `{ region: 'AE', taxYear: '2025-2026', effectiveFrom: '2013-12-21', reviewDue: '2027-06-30', authority: 'Dubai Land Department (DLD) / RERA', officialUrl: 'https://dubailand.gov.ae/en/eservices/rental-index/' }`；逾期顯示低調黃色警示條並維持開放試算。
+- **Dubai Decree 43/2013 五段漲租上限（`calc-kit.js` + `calc-descriptor.js` + `calc.js` 適配層）**：全面改由 `calculator-kit` 確定性 DAG 引擎以 BigInt 整數 fils 與交叉相乘（`100 × gap ≤ K × avg`，零浮點飄移）試算法定上限（`≤10%` → `0%`、`>10–20%` → `5%`、`>20–30%` → `10%`、`>30–40%` → `15%`、`>40%` → `20%`），並可填入房東開價即時判定合規或超額金額。臨門檻百分比（例如 `90,000` vs `100,001`）自動顯示 3–4 位小數（`10.0009%`）。
+- **無效輸入全面撤回（`AE-RERA-RENT-P1-001` 已根治）**：`currentRent` 與 `marketIndexAvg` 非正、空白、超過 2 位小數、千分位錯誤或溢位時，引擎回傳 `actionsAllowed: false`、UI 即時將主讀數／級距／支票撤回為 `—`、停用 `Share`/`Copy summary`/`Print / A4` 並顯示雙語欄位警示（90 天期限檢查維持可讀）。
+- **Law 33/2008 第 14 條 90 天書面通知檢查**：以 `Date.UTC()` 精確計算 Ejari 到期日前 90 天截止日（含收折的合約自訂通知天數例外開關，並同步連動分頁／摘要格／卡片標題顯示自訂天數），逾期通知清楚標示不可單方強制漲租（`0%` enforceable）。
+- **Ejari 支票拆分與本機資料無損遷移**：支援 `1 / 2 / 4 / 6 / 12` 張支票由 DAG 以 BigInt 整數 fils 均分零尾差；`localStorage` 透過 `createRevisionSafeStorage` 無損遷移既有 `ae-rera-rent.state.v1` → `ae-rera-rent.state.v2`（附無損 v1 鏡像與雙向回退驗證），`decodeHash` 改用 `parseStrictScenarioHash` 嚴格攔截畸形連結。
+- **法規常數 `LAW_META`（R130）**：`calc.js` 從 `calc-descriptor.js` 導出 `{ region: 'AE', taxYear: '2025-2026', effectiveFrom: '2013-12-21', reviewDue: '2027-01-15', authority: 'Dubai Land Department (DLD) / RERA', officialUrl: 'https://dubailand.gov.ae/en/eservices/rental-index/rental-index/' }`（對齊 R0 `docs/LAW-SPEC.md`，未順延覆核日）；逾期顯示低調黃色警示條並維持開放試算。
 - **雙導流按鈕（R110 / R053）**：`#moreApps` 置於「？」彈窗底部（`#feedback` 旁）；`#shareBtn` 置於主頁結果卡高動機處（帶可讀摘要＋隱私 `#fragment`）。
 
 ## 獨立唯讀評審團 2.1 驗收分數
@@ -58,3 +59,13 @@
 - **正式網址**：https://peterkuo.github.io/ae-rera-rent/
 - **發布版號**：v001
 - **公關佇列**：已透過 `publish-app.mjs ae-rera-rent --sync --queue` 投遞至 `webApps` 待合批收錄。
+
+- 2027-01-01 **`v002` `calculator-kit` A 軌同位取代驗收全綠**：
+  - `check-law-spec.mjs ae-rera-rent --require-r0-verified`：PASS（`R0-VERIFIED`，2 來源、5 獨立抽查）
+  - 三方對拍（舊引擎 × 新引擎 × 獨立 BigInt Oracle）：**1,500 / 1,500 MATCHED**（`invariantCheckedCount: 4,500`、0 regression、0 unresolved、0 invariant failure）
+  - 雙向回退演練（`v1 → v2 → 編輯 → 回退 v1 → v1 續編 → 再升 v2`）：PASS；毀損 `v2` 保護：PASS；14 類強制突變測試：14/14 攔截；AE 專屬突變（`≤` 改 `<`、負均租放行）：PASS
+  - `node --test tools/verify.mjs`：**22 / 22 PASS**
+  - `node tools/verify-calc-app.mjs ae-rera-rent --require-law-spec --smoke`：**PASS**（11/11 Oracles、8/8 R230、`stability-lint --strict` 0 error / 0 warn、`stability-smoke` 8/8 gates）
+  - 桌機 `1280×800`（`shRatio = 1.01`, `headerH = 44px`）與手機 `390×844`（`shRatio = 1.58`, `headerH = 44px`）Chrome CDP 實拍自評 **95 / 100（0 P0 / 0 P1）**，含 `ar` RTL、`AE-RERA-RENT-P1-001` 撤回與恢復、自訂 60 天標題連動、瀏覽器真實 `v1→v2` 遷移與 `file://offline.html` 驗證。
+  - Parity Matrix（12/12 項）：`AE-01/03/07/10` improved、`AE-06/09` corrected、`AE-02/04/05/08/11/12` preserved，零功能閹割。
+  - 舊版計算核心封存於 `tools/calculator-kit/legacy-calc-baseline.cjs` 供對拍重現。

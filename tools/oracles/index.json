@@ -1,0 +1,606 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "ae-rera-rent",
+  "cases": [
+    {
+      "id": "AE-RERA-SPOT-1-10PCT-BOUNDARY",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1",
+        "docs/LAW-SPEC.md#Case-1"
+      ],
+      "input": {
+        "currentAnnualRentAed": "90000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "90",
+        "cheques": "4"
+      },
+      "expected": {
+        "gapFils": "1000000",
+        "belowPctBps": "1000",
+        "slabIndex": "0",
+        "indexCapPct": "0",
+        "effectiveCapPct": "0",
+        "maxIncreaseFils": "0",
+        "maxNewRentFils": "9000000",
+        "noticeBlocksIncrease": false
+      },
+      "derivation": [
+        "Gap = 100,000 - 90,000 = 10,000 AED (1,000,000 fils) -> exactly 10.00% below RERA average",
+        "Decree No. 43 of 2013: <= 10% below market -> 0% max increase",
+        "Max new rent = 90,000.00 + 0.00 = 90,000.00 AED (9,000,000 fils)"
+      ]
+    },
+    {
+      "id": "AE-RERA-SPOT-2-15PCT-BELOW",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1",
+        "docs/LAW-SPEC.md#Case-2"
+      ],
+      "input": {
+        "currentAnnualRentAed": "85000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "90",
+        "cheques": "4"
+      },
+      "expected": {
+        "gapFils": "1500000",
+        "belowPctBps": "1500",
+        "slabIndex": "1",
+        "indexCapPct": "5",
+        "effectiveCapPct": "5",
+        "maxIncreaseFils": "425000",
+        "maxNewRentFils": "8925000"
+      },
+      "derivation": [
+        "Gap = 100,000 - 85,000 = 15,000 AED -> 15.00% below RERA average (10% < gap <= 20%)",
+        "Decree No. 43 of 2013: 5% max increase = 85,000 * 0.05 = 4,250.00 AED (425,000 fils)",
+        "Max new rent = 85,000 + 4,250 = 89,250.00 AED (8,925,000 fils)"
+      ]
+    },
+    {
+      "id": "AE-RERA-SPOT-3-25PCT-BELOW",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1",
+        "docs/LAW-SPEC.md#Case-3"
+      ],
+      "input": {
+        "currentAnnualRentAed": "75000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "90",
+        "proposedRentAed": "90000.00",
+        "cheques": "4"
+      },
+      "expected": {
+        "gapFils": "2500000",
+        "belowPctBps": "2500",
+        "slabIndex": "2",
+        "indexCapPct": "10",
+        "effectiveCapPct": "10",
+        "maxIncreaseFils": "750000",
+        "maxNewRentFils": "8250000",
+        "overCapFils": "750000",
+        "isOverCap": true
+      },
+      "derivation": [
+        "Gap = 25,000 AED -> 25.00% below market (20% < gap <= 30%) -> 10% cap",
+        "Max increase = 75,000 * 0.10 = 7,500.00 AED -> max new rent = 82,500.00 AED (8,250,000 fils)",
+        "Proposed 90,000 exceeds cap by 7,500.00 AED (750,000 fils)"
+      ]
+    },
+    {
+      "id": "AE-RERA-SPOT-4-45PCT-BELOW",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1",
+        "docs/LAW-SPEC.md#Case-4"
+      ],
+      "input": {
+        "currentAnnualRentAed": "55000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "90",
+        "cheques": "4"
+      },
+      "expected": {
+        "gapFils": "4500000",
+        "belowPctBps": "4500",
+        "slabIndex": "4",
+        "indexCapPct": "20",
+        "effectiveCapPct": "20",
+        "maxIncreaseFils": "1100000",
+        "maxNewRentFils": "6600000"
+      },
+      "derivation": [
+        "Gap = 45,000 AED -> 45.00% below market (> 40%) -> 20% statutory maximum cap",
+        "Max increase = 55,000 * 0.20 = 11,000.00 AED -> max new rent = 66,000.00 AED (6,600,000 fils)"
+      ]
+    },
+    {
+      "id": "AE-RERA-SPOT-5-LATE-NOTICE-60D",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "Dubai-Law-33-2008-Art14-S2",
+        "docs/LAW-SPEC.md#Case-5"
+      ],
+      "input": {
+        "currentAnnualRentAed": "65000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "60",
+        "proposedRentAed": "74750.00",
+        "cheques": "4"
+      },
+      "expected": {
+        "slabIndex": "3",
+        "indexCapPct": "15",
+        "effectiveCapPct": "0",
+        "noticeBlocksIncrease": true,
+        "indexMaxIncreaseFils": "975000",
+        "indexMaxAllowedFils": "7475000",
+        "maxIncreaseFils": "0",
+        "maxNewRentFils": "6500000",
+        "overCapFils": "975000",
+        "isOverCap": true
+      },
+      "derivation": [
+        "Index gap = 35% below market -> Decree 43/2013 index cap is 15% (AED 9,750 -> AED 74,750)",
+        "Law 33/2008 Art. 14: 60 days < 90 days required -> enforceable increase drops to 0%",
+        "Max enforceable rent = 65,000.00 AED (6,500,000 fils); proposed 74,750 exceeds enforceable cap by 9,750.00 AED"
+      ]
+    },
+    {
+      "id": "AE-RERA-BOUNDARY-10PCT-PLUS-1AED",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1"
+      ],
+      "input": {
+        "currentAnnualRentAed": "90000.00",
+        "reraAverageRentAed": "100001.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "90",
+        "cheques": "4"
+      },
+      "expected": {
+        "gapFils": "1000100",
+        "belowPctMilli": "10001",
+        "slabIndex": "1",
+        "indexCapPct": "5",
+        "effectiveCapPct": "5",
+        "maxIncreaseFils": "450000",
+        "maxNewRentFils": "9450000"
+      },
+      "derivation": [
+        "Gap = 10,001 / 100,001 = 10.00089999% > 10% (exact: 100 * 1000100 = 100010000 > 10 * 10000100 = 100001000)",
+        "Strict interval (10, 20] triggers 5% slab -> 90,000 * 1.05 = 94,500.00 AED (9,450,000 fils)"
+      ]
+    },
+    {
+      "id": "AE-RERA-ABOVE-MARKET-RENT",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1"
+      ],
+      "input": {
+        "currentAnnualRentAed": "120000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "pending",
+        "noticeDaysBeforeExpiry": "90",
+        "proposedRentAed": "110000.00",
+        "cheques": "2"
+      },
+      "expected": {
+        "gapFils": "0",
+        "belowPctBps": "0",
+        "slabIndex": "0",
+        "indexCapPct": "0",
+        "effectiveCapPct": "0",
+        "maxNewRentFils": "12000000",
+        "proposedIncreaseFils": "-1000000",
+        "overCapFils": "-1000000",
+        "isOverCap": false,
+        "isProposedDecrease": true
+      },
+      "derivation": [
+        "Current rent 120,000 >= market avg 100,000 -> gap clamped to 0, cap 0%, max new rent 120,000.00 AED",
+        "Proposed 110,000 is 10,000.00 AED below current rent (decrease, within cap)"
+      ]
+    },
+    {
+      "id": "AE-RERA-CHEQUE-SPLIT-ODD-FILS",
+      "kind": "rounding-edge",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "ae-rera-rent/tools/verify.mjs"
+      ],
+      "input": {
+        "currentAnnualRentAed": "100000.01",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "pending",
+        "noticeDaysBeforeExpiry": "90",
+        "cheques": "12"
+      },
+      "expected": {
+        "maxNewRentFils": "10000001",
+        "chequeCount": "12",
+        "chequeBaseFils": "833333",
+        "chequeRemainderFils": "5"
+      },
+      "derivation": [
+        "10,000,001 / 12 = 833,333 remainder 5 fils (5 * 833,334 + 7 * 833,333 = 10,000,001 exact)"
+      ]
+    },
+    {
+      "id": "AE-RERA-HALF-UP-FILS-ROUNDING",
+      "kind": "rounding-edge",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "DLD-Decree-43-2013-S1",
+        "docs/LAW-SPEC.md"
+      ],
+      "input": {
+        "currentAnnualRentAed": "80000.10",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "120",
+        "cheques": "1"
+      },
+      "expected": {
+        "indexCapPct": "5",
+        "maxIncreaseFils": "400001",
+        "maxNewRentFils": "8400011"
+      },
+      "derivation": [
+        "8,000,010 fils * 5 / 100 = 400,000.5 fils -> HALF_UP rounds to 400,001 fils (AED 4,000.01)",
+        "Max new rent = 8,000,010 + 400,001 = 8,400,011 fils (AED 84,000.11)"
+      ]
+    },
+    {
+      "id": "AE-RERA-CUSTOM-NOTICE-60D-OVERRIDE",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "Dubai-Law-33-2008-Art14-S2"
+      ],
+      "input": {
+        "currentAnnualRentAed": "75000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "60",
+        "customNoticeEnabled": true,
+        "customNoticeDays": "60",
+        "cheques": "6"
+      },
+      "expected": {
+        "requiredNoticeDays": "60",
+        "noticeBlocksIncrease": false,
+        "effectiveCapPct": "10",
+        "maxNewRentFils": "8250000",
+        "chequeBaseFils": "1375000",
+        "chequeRemainderFils": "0"
+      },
+      "derivation": [
+        "Custom contract notice period = 60 days; notice sent 60 days prior >= 60 -> timely",
+        "25% below market -> 10% cap applies -> 82,500.00 AED / 6 = 13,750.00 AED exact"
+      ]
+    },
+    {
+      "id": "AE-RERA-AFTER-EXPIRY-NOTICE",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ae-dld-decree43-2013-2026",
+      "sourceRefs": [
+        "Dubai-Law-33-2008-Art14-S2"
+      ],
+      "input": {
+        "currentAnnualRentAed": "65000.00",
+        "reraAverageRentAed": "100000.00",
+        "noticeCheckMode": "entered",
+        "noticeDaysBeforeExpiry": "-5",
+        "cheques": "4"
+      },
+      "expected": {
+        "noticeIsAfterExpiry": true,
+        "noticeBlocksIncrease": true,
+        "indexCapPct": "15",
+        "effectiveCapPct": "0",
+        "maxNewRentFils": "6500000"
+      },
+      "derivation": [
+        "Notice sent 5 days after expiry (-5 < 0 < 90) -> noticeIsAfterExpiry = true, blocks increase to 0%"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "AE-RERA-AMOUNT-001: AED amounts with up to 2 decimal places (fils), strict comma grouping, non-negative, max 100,000,000.00 AED",
+      "digits": 2,
+      "decimal": ".",
+      "group": ",",
+      "allowGrouping": true,
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "max": "10000000000",
+      "grouped": [
+        "100,000.50",
+        10000050
+      ],
+      "extra": [
+        [
+          "90000",
+          9000000
+        ],
+        [
+          "100,00",
+          null
+        ],
+        [
+          "-100000",
+          null
+        ],
+        [
+          "100000.123",
+          null
+        ],
+        [
+          "100000000.00",
+          10000000000
+        ],
+        [
+          "100000000.01",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "currentRentField": {
+        "basis": "AE-RERA-FIELD-CURRENT-001: Current rent must be strictly positive (<=100,000,000 AED) and recovers cleanly",
+        "field": "currentAnnualRentAed",
+        "outputId": "maxNewRentFils",
+        "valid": [
+          "85000.00",
+          8925000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "0",
+            null
+          ],
+          [
+            "-90000",
+            null
+          ],
+          [
+            "85000.123",
+            null
+          ],
+          [
+            "85,00",
+            null
+          ],
+          [
+            "100000001",
+            null
+          ],
+          [
+            "90000",
+            9000000
+          ],
+          [
+            "85000",
+            8925000
+          ]
+        ]
+      },
+      "marketIndexAvgField": {
+        "basis": "AE-RERA-RENT-P1-001: Market index average must be strictly positive; empty, 0, and negative values retract derived rent cap",
+        "field": "reraAverageRentAed",
+        "outputId": "maxNewRentFils",
+        "valid": [
+          "100000.00",
+          8400000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "0",
+            null
+          ],
+          [
+            "-100000",
+            null
+          ],
+          [
+            "100000.123",
+            null
+          ],
+          [
+            "100,00",
+            null
+          ],
+          [
+            "100000001",
+            null
+          ],
+          [
+            "100001",
+            8800000
+          ],
+          [
+            "100000",
+            8400000
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "slab10PctBoundary": {
+        "basis": "AE-DLD-DECREE43-10PCT: Up to 10% below avg -> 0%; >10% -> 5%",
+        "field": "reraAverageRentAed",
+        "outputId": "indexCapPct",
+        "before": [
+          {
+            "currentAnnualRentAed": "90000",
+            "reraAverageRentAed": "99999"
+          },
+          0
+        ],
+        "at": [
+          {
+            "currentAnnualRentAed": "90000",
+            "reraAverageRentAed": "100000"
+          },
+          0
+        ],
+        "after": [
+          {
+            "currentAnnualRentAed": "90000",
+            "reraAverageRentAed": "100001"
+          },
+          5
+        ]
+      },
+      "slab20PctBoundary": {
+        "basis": "AE-DLD-DECREE43-20PCT: Up to 20% below avg -> 5%; >20% -> 10%",
+        "field": "reraAverageRentAed",
+        "outputId": "indexCapPct",
+        "before": [
+          {
+            "currentAnnualRentAed": "80000",
+            "reraAverageRentAed": "99999"
+          },
+          5
+        ],
+        "at": [
+          {
+            "currentAnnualRentAed": "80000",
+            "reraAverageRentAed": "100000"
+          },
+          5
+        ],
+        "after": [
+          {
+            "currentAnnualRentAed": "80000",
+            "reraAverageRentAed": "100001"
+          },
+          10
+        ]
+      },
+      "slab30PctBoundary": {
+        "basis": "AE-DLD-DECREE43-30PCT: Up to 30% below avg -> 10%; >30% -> 15%",
+        "field": "reraAverageRentAed",
+        "outputId": "indexCapPct",
+        "before": [
+          {
+            "currentAnnualRentAed": "70000",
+            "reraAverageRentAed": "99999"
+          },
+          10
+        ],
+        "at": [
+          {
+            "currentAnnualRentAed": "70000",
+            "reraAverageRentAed": "100000"
+          },
+          10
+        ],
+        "after": [
+          {
+            "currentAnnualRentAed": "70000",
+            "reraAverageRentAed": "100001"
+          },
+          15
+        ]
+      },
+      "slab40PctBoundary": {
+        "basis": "AE-DLD-DECREE43-40PCT: Up to 40% below avg -> 15%; >40% -> 20%",
+        "field": "reraAverageRentAed",
+        "outputId": "indexCapPct",
+        "before": [
+          {
+            "currentAnnualRentAed": "60000",
+            "reraAverageRentAed": "99999"
+          },
+          15
+        ],
+        "at": [
+          {
+            "currentAnnualRentAed": "60000",
+            "reraAverageRentAed": "100000"
+          },
+          15
+        ],
+        "after": [
+          {
+            "currentAnnualRentAed": "60000",
+            "reraAverageRentAed": "100001"
+          },
+          20
+        ]
+      },
+      "notice90DayBoundary": {
+        "basis": "AE-LAW33-2008-ART14-90D: Notice < 90 days -> 0% enforceable cap; >= 90 days -> RERA index cap applies",
+        "field": "noticeDaysBeforeExpiry",
+        "outputId": "effectiveCapPct",
+        "before": [
+          {
+            "currentAnnualRentAed": "75000",
+            "reraAverageRentAed": "100000",
+            "noticeCheckMode": "entered",
+            "noticeDaysBeforeExpiry": "89"
+          },
+          0
+        ],
+        "at": [
+          {
+            "currentAnnualRentAed": "75000",
+            "reraAverageRentAed": "100000",
+            "noticeCheckMode": "entered",
+            "noticeDaysBeforeExpiry": "90"
+          },
+          10
+        ],
+        "after": [
+          {
+            "currentAnnualRentAed": "75000",
+            "reraAverageRentAed": "100000",
+            "noticeCheckMode": "entered",
+            "noticeDaysBeforeExpiry": "91"
+          },
+          10
+        ]
+      }
+    }
+  }
+}

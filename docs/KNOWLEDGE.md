@@ -1,6 +1,6 @@
 # ae-rera-rent 專案知識庫
 
-> 最後壓縮日期：2026-12-28
+> 最後壓縮日期：2027-01-01
 > 本檔為 `ae-rera-rent` 專案專屬知識（純標準 Markdown、隨專案 Git 保存，換任何 AI 皆可無痛接手；壓縮後建議 ≤ 150 行，不抄錄全域共通規範）。完整規則見 `../webapp-kit/docs/KNOWLEDGE.md`。
 
 ## ⚠️ 待裁決衝突／待確認是否過時
@@ -32,6 +32,11 @@
 ### 關鍵決策
 - 2026-12-28｜Beta 期 UI 語系提供 `ar`（RTL）+ `en`（其餘回退 `en`），`tools/directory-names.json` 填齊 18 語；手機端採「常駐頂部結果摘要卡 + 2 語意分頁（Rent & Index / 90-Day & Cheques）」壓低 `shRatio`，桌機 `1280×800` 展開為左輸入右結果一屏雙欄。
 - 2026-12-28｜阿拉伯文 RTL 段落中的 ISO 日期（`YYYY-MM-DD`）與帶 `+`/`−` 號金額須以 Unicode LTR 隔離（`\u2066...\u2069`）包覆，避免 Bidi 將日期反轉為 `DD-MM-YYYY` 或把 `+9,000` 顛倒成 `9,000+`。
+- 2027-01-01｜**`v002` `calculator-kit` 同位取代與踩坑**：
+  - `LAW_META.reviewDue` 嚴格對齊 R0 `docs/LAW-SPEC.md`（`2027-01-15`），不沿用舊版 `2027-06-30`；`ruleSets` 區間設 `[2013-12-21, 2027-01-01)`，UI 層評估時傳入 `effectiveFrom` 並獨立檢查 `isLawReviewDue()`，兼顧嚴格跨年防呆與「過期黃條警告但不鎖死試算」憲法。
+  - **踩坑 1（`logic.if` 回傳字串參數）**：`descriptor.json` 的 `params` 數值皆以字串儲存，`logic.if` 直接回傳 `$p.*` 會變成字串 `'0'` 而非 BigInt `0n`（導致 `batch-regression` `strictEqual` 失敗）；解法是對最終數值輸出節點包一層 `math.add(raw, { "int": "0" })` 強制轉型為 BigInt。
+  - **踩坑 2（逗號不可盲目替換為小數點）**：未提交舊補丁曾寫 `raw.replace(',', '.')`，在阿聯／英文千分位格式會把 `100,000` 誤轉為 `100`（縮小 1,000 倍！）；全面改用 `CalculatorKit.parseStrictInputNumber` 嚴格解析並搭配 `validity.badInput` 攔截。
+  - **儲存與分享**：透過 `createRevisionSafeStorage` 無損遷移 `ae-rera-rent.state.v1` → `state.v2`（附無損 v1 鏡像與雙向回退驗證），`decodeHash` 改用 `parseStrictScenarioHash` 嚴格拒收畸形 fragment。
 
 ### 🚫 故意不做／已否決方案
 - 不內嵌爬蟲抓取 DLD 即時均價（違反零外部連線與離線可用底線）；預設載入真實範例而非空白表單（`90k vs 115k`、`4 cheques`）讓訪客 1 秒看懂價值，同時提供 `Reset` + Toast `Undo`。

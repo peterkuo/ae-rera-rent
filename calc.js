@@ -2,22 +2,39 @@
 
 // Dubai RERA Rent Increase Index (Decree No. 43 of 2013) &
 // 90-Day Written Notice Engine (Law No. 26 of 2007 as amended by Law No. 33 of 2008, Art. 14).
-// All monetary amounts computed in integer fils (1 AED = 100 fils) for zero-tail precision.
-// All date arithmetic uses Date.UTC() to avoid DST +/- 1 day drift.
+// Deterministic core powered by self-contained calculator-kit (BigInt fils, exact cross-multiplication,
+// zero IEEE-754 threshold drift). Date arithmetic uses Date.UTC() to avoid DST +/- 1 day drift.
+
+const _kit = typeof CalculatorKit !== 'undefined'
+  ? CalculatorKit
+  : (typeof require === 'function' ? require('./calc-kit.js') : null);
+const _descriptor = typeof CalculatorDescriptor !== 'undefined'
+  ? CalculatorDescriptor
+  : (typeof require === 'function' ? require('./calc-descriptor.js') : null);
+
+if (!_kit || !_descriptor) {
+  throw new Error('calculator-kit runtime or descriptor not loaded before calc.js');
+}
+
+const _engine = _kit.createCalculatorEngine(_descriptor);
+const ENGINE_VERSION = _kit.ENGINE_VERSION;
+const CALCULATOR_DESCRIPTOR = _descriptor;
 
 const LAW_META = Object.freeze({
-  region: 'AE',
-  taxYear: '2025-2026',
-  effectiveFrom: '2013-12-21',
-  reviewDue: '2027-06-30',
-  authority: 'Dubai Land Department (DLD) / RERA',
-  officialUrl: 'https://dubailand.gov.ae/en/eservices/rental-index/'
+  region: _descriptor.LAW_META.region,
+  taxYear: _descriptor.LAW_META.taxYear,
+  effectiveFrom: _descriptor.LAW_META.effectiveFrom,
+  reviewDue: _descriptor.LAW_META.reviewDue,
+  authority: _descriptor.LAW_META.authority,
+  officialUrl: _descriptor.LAW_META.officialUrl
 });
 
 const MAX_AED = 100_000_000;
+const MAX_FILS = 10_000_000_000n;
 const MS_PER_DAY = 86_400_000;
 const DEFAULT_NOTICE_DAYS = 90;
 const CHEQUE_OPTIONS = Object.freeze([1, 2, 4, 6, 12]);
+const SHARE_KEYS = Object.freeze(['cur', 'idx', 'ask', 'chq', 'exp', 'ntc', 'cnd']);
 
 const RENT_SLABS = Object.freeze([
   Object.freeze({ id: 'slab0', minBelowExclusive: -Infinity, maxBelowInclusive: 10, capPct: 0, labelKey: 'slab0Range' }),
@@ -26,6 +43,58 @@ const RENT_SLABS = Object.freeze([
   Object.freeze({ id: 'slab3', minBelowExclusive: 30, maxBelowInclusive: 40, capPct: 15, labelKey: 'slab3Range' }),
   Object.freeze({ id: 'slab4', minBelowExclusive: 40, maxBelowInclusive: Infinity, capPct: 20, labelKey: 'slab4Range' })
 ]);
+
+function parseRentInput(raw, { allowZero = false, required = true } = {}) {
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+    if (!required) {
+      return { status: 'ok', value: 0, minor: 0n, text: '0', reason: null };
+    }
+    return { status: 'missing', value: null, minor: null, text: '', reason: 'empty' };
+  }
+  let str;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) {
+      return { status: 'invalid', value: null, minor: null, text: String(raw), reason: 'non-finite' };
+    }
+    str = String(raw);
+  } else if (typeof raw === 'bigint') {
+    str = raw.toString();
+  } else {
+    str = String(raw);
+  }
+  const parsed = _kit.parseStrictInputNumber(str, {
+    digits: 2,
+    decimal: '.',
+    group: ',',
+    allowGrouping: true,
+    signed: false,
+    min: allowZero ? 0n : 1n,
+    max: MAX_FILS
+  });
+  if (parsed.status !== 'ok') {
+    return { status: parsed.status, value: null, minor: null, text: str.trim(), reason: parsed.reason };
+  }
+  return {
+    status: 'ok',
+    value: Number(parsed.value) / 100,
+    minor: parsed.value,
+    text: _kit.formatMinorToDecimalString(parsed.value, 2, '.'),
+    reason: null
+  };
+}
+
+function parseCustomDaysInput(raw) {
+  const str = typeof raw === 'number' ? String(raw) : String(raw ?? '');
+  return _kit.parseStrictInputNumber(str, {
+    digits: 0,
+    decimal: '.',
+    group: ',',
+    allowGrouping: false,
+    signed: false,
+    min: 1n,
+    max: 365n
+  });
+}
 
 function clampAed(value, fallback = 0) {
   const num = Number(value);
@@ -40,23 +109,13 @@ function toFils(aed, fallback = 0) {
 }
 
 function fromFils(fils) {
-  return Math.round(fils) / 100;
+  return Math.round(Number(fils)) / 100;
 }
 
 function parseIsoUtc(dateStr) {
-  if (typeof dateStr !== 'string') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const ms = Date.UTC(y, mo - 1, d);
-  const dt = new Date(ms);
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) {
-    return null;
-  }
-  return ms;
+  const res = _kit.parseStrictIsoDate(typeof dateStr === 'string' ? dateStr.trim() : '');
+  if (res.status !== 'ok') return null;
+  return Date.UTC(res.value.year, res.value.month - 1, res.value.day);
 }
 
 function formatIsoUtc(utcMs) {
@@ -128,7 +187,7 @@ function findSlab(belowPct) {
 
 function splitChequesFils(totalFils, count) {
   const n = normalizeCheques(count);
-  const cleanTotal = Math.max(0, Math.round(totalFils));
+  const cleanTotal = Math.max(0, Math.round(Number(totalFils)));
   const base = Math.floor(cleanTotal / n);
   const rem = cleanTotal - base * n;
   const items = [];
@@ -138,32 +197,49 @@ function splitChequesFils(totalFils, count) {
   return items;
 }
 
-function calculateRentCap(rawInput = {}, now = new Date()) {
-  const cfg = normalizeState(rawInput);
-  const currentFils = toFils(cfg.currentRent, 0);
-  const indexFils = toFils(cfg.marketIndexAvg, 0);
-  const proposedFils = toFils(cfg.proposedRent, 0);
-
-  let belowPct = 0;
-  let gapFils = 0;
-  if (indexFils > 0 && currentFils < indexFils) {
-    gapFils = indexFils - currentFils;
-    belowPct = (gapFils / indexFils) * 100;
+function expandChequesFromBigInt(baseBig, remBig, count) {
+  const base = Number(baseBig);
+  const rem = Number(remBig);
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    items.push(i < rem ? base + 1 : base);
   }
+  return items;
+}
 
-  const slab = findSlab(belowPct);
-  const indexCapPct = slab.capPct;
+function calculateRentCap(rawInput = {}, now = new Date()) {
+  const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
+  const customNoticeEnabled = Boolean(input.customNoticeEnabled);
+  const cheques = normalizeCheques(input.cheques);
+  const leaseExpiry = parseIsoUtc(input.leaseExpiry) !== null
+    ? String(input.leaseExpiry).trim()
+    : defaultExpiryIso(now);
+  const rawNoticeSent = typeof input.noticeSentDate === 'string' ? input.noticeSentDate.trim() : '';
+  const noticeSentValid = rawNoticeSent !== '' && parseIsoUtc(rawNoticeSent) !== null;
+  const noticeSentDate = noticeSentValid ? rawNoticeSent : '';
 
-  // 90-day statutory written notice (Law 33/2008 Art. 14) via Date.UTC
-  const requiredNoticeDays = normalizeNoticeDays(cfg.customNoticeDays, cfg.customNoticeEnabled);
-  const expiryMs = parseIsoUtc(cfg.leaseExpiry);
-  const noticeMs = parseIsoUtc(cfg.noticeSentDate);
+  const curRaw = Object.hasOwn(input, 'currentRent') ? input.currentRent : 90_000;
+  const idxRaw = Object.hasOwn(input, 'marketIndexAvg') ? input.marketIndexAvg : 115_000;
+  const askRaw = Object.hasOwn(input, 'proposedRent') ? input.proposedRent : 0;
+  const cndRaw = Object.hasOwn(input, 'customNoticeDays') ? input.customNoticeDays : DEFAULT_NOTICE_DAYS;
+
+  const curParsed = parseRentInput(curRaw, { allowZero: false, required: true });
+  const idxParsed = parseRentInput(idxRaw, { allowZero: false, required: true });
+  const askParsed = parseRentInput(askRaw, { allowZero: true, required: false });
+  const cndParsed = customNoticeEnabled ? parseCustomDaysInput(cndRaw) : { status: 'ok', value: 90n, reason: null };
+
+  const requiredNoticeDays = customNoticeEnabled && cndParsed.status === 'ok'
+    ? Number(cndParsed.value)
+    : DEFAULT_NOTICE_DAYS;
+
+  const expiryMs = parseIsoUtc(leaseExpiry);
+  const noticeMs = parseIsoUtc(noticeSentDate);
   const todayMs = parseIsoUtc(todayIsoUtc(now));
 
   let deadlineIso = '';
   let daysToDeadline = null;
   let daysToExpiry = null;
-  let noticeStatus = 'pending'; // 'pending' | 'timely' | 'late' | 'after-expiry'
+  let noticeStatus = 'pending';
   let noticeDaysBeforeExpiry = null;
 
   if (expiryMs !== null) {
@@ -187,38 +263,137 @@ function calculateRentCap(rawInput = {}, now = new Date()) {
     }
   }
 
-  const noticeBlocksIncrease = noticeStatus === 'late' || noticeStatus === 'after-expiry';
-  const effectiveCapPct = noticeBlocksIncrease ? 0 : indexCapPct;
+  const safeConfig = {
+    currentRent: curParsed.status === 'ok' ? curParsed.value : null,
+    marketIndexAvg: idxParsed.status === 'ok' ? idxParsed.value : null,
+    proposedRent: askParsed.status === 'ok' ? askParsed.value : null,
+    cheques,
+    customNoticeEnabled,
+    customNoticeDays: cndParsed.status === 'ok' ? Number(cndParsed.value) : null,
+    leaseExpiry,
+    noticeSentDate
+  };
 
-  const indexMaxIncreaseFils = Math.round((currentFils * indexCapPct) / 100);
-  const indexMaxAllowedFils = currentFils + indexMaxIncreaseFils;
+  function makeRetracted(field, status, reason) {
+    return {
+      actionsAllowed: false,
+      status,
+      errorField: field,
+      reason,
+      config: safeConfig,
+      currentFils: curParsed.status === 'ok' ? Number(curParsed.minor) : null,
+      indexFils: idxParsed.status === 'ok' ? Number(idxParsed.minor) : null,
+      proposedFils: askParsed.status === 'ok' ? Number(askParsed.minor) : null,
+      gapFils: null,
+      belowPct: null,
+      belowPctBps: null,
+      belowPctMilli: null,
+      slab: null,
+      indexCapPct: null,
+      effectiveCapPct: null,
+      noticeBlocksIncrease: false,
+      indexMaxIncreaseFils: null,
+      indexMaxAllowedFils: null,
+      maxIncreaseFils: null,
+      maxAllowedFils: null,
+      monthlyFils: null,
+      chequeScheduleFils: [],
+      proposedIncreaseFils: null,
+      proposedIncreasePct: null,
+      overCapFils: null,
+      proposedStatus: 'none',
+      requiredNoticeDays,
+      deadlineIso,
+      daysToDeadline,
+      daysToExpiry,
+      noticeDaysBeforeExpiry,
+      noticeStatus
+    };
+  }
 
-  const maxIncreaseFils = Math.round((currentFils * effectiveCapPct) / 100);
-  const maxAllowedFils = currentFils + maxIncreaseFils;
-  const monthlyFils = Math.round(maxAllowedFils / 12);
+  if (curParsed.status !== 'ok') {
+    return makeRetracted('currentRent', curParsed.status, curParsed.reason);
+  }
+  if (idxParsed.status !== 'ok') {
+    return makeRetracted('marketIndexAvg', idxParsed.status, idxParsed.reason);
+  }
+  if (askParsed.status !== 'ok') {
+    return makeRetracted('proposedRent', askParsed.status, askParsed.reason);
+  }
+  if (customNoticeEnabled && cndParsed.status !== 'ok') {
+    return makeRetracted('customNoticeDays', cndParsed.status, cndParsed.reason);
+  }
 
-  const chequeScheduleFils = splitChequesFils(maxAllowedFils, cfg.cheques);
+  const engineRes = _engine.evaluate({
+    currentAnnualRentAed: curParsed.text,
+    reraAverageRentAed: idxParsed.text,
+    proposedRentAed: askParsed.text,
+    noticeCheckMode: noticeDaysBeforeExpiry !== null ? 'entered' : 'pending',
+    noticeDaysBeforeExpiry: noticeDaysBeforeExpiry !== null ? String(noticeDaysBeforeExpiry) : '90',
+    customNoticeEnabled,
+    customNoticeDays: customNoticeEnabled ? String(cndParsed.value) : '90',
+    cheques: String(cheques)
+  }, {
+    evaluationDate: _descriptor.LAW_META.effectiveFrom,
+    now
+  });
 
-  let proposedIncreaseFils = 0;
-  let proposedIncreasePct = 0;
-  let overCapFils = 0;
-  let proposedStatus = 'none'; // 'none' | 'within' | 'over' | 'decrease'
+  if (!engineRes.actionsAllowed) {
+    const fieldMap = {
+      currentAnnualRentAed: 'currentRent',
+      reraAverageRentAed: 'marketIndexAvg',
+      proposedRentAed: 'proposedRent',
+      customNoticeDays: 'customNoticeDays'
+    };
+    return makeRetracted(fieldMap[engineRes.errorField] || engineRes.errorField, engineRes.status, engineRes.reason);
+  }
+
+  const out = engineRes.snapshot.outputs;
+  const currentFils = Number(out.currentFils);
+  const indexFils = Number(out.indexFils);
+  const proposedFils = Number(out.proposedFils);
+  const gapFils = Number(out.gapFils);
+  const belowPct = indexFils > 0 && gapFils > 0 ? (gapFils / indexFils) * 100 : 0;
+  const belowPctBps = Number(out.belowPctBps);
+  const belowPctMilli = Number(out.belowPctMilli);
+  const slabIdx = Number(out.slabIndex);
+  const slab = RENT_SLABS[slabIdx] || RENT_SLABS[0];
+  const indexCapPct = Number(out.indexCapPct);
+  const effectiveCapPct = Number(out.effectiveCapPct);
+  const noticeBlocksIncrease = Boolean(out.noticeBlocksIncrease);
+  const indexMaxIncreaseFils = Number(out.indexMaxIncreaseFils);
+  const indexMaxAllowedFils = Number(out.indexMaxAllowedFils);
+  const maxIncreaseFils = Number(out.maxIncreaseFils);
+  const maxAllowedFils = Number(out.maxNewRentFils);
+  const monthlyFils = Number(out.monthlyFils);
+  const chequeCount = Number(out.chequeCount);
+  const chequeScheduleFils = expandChequesFromBigInt(out.chequeBaseFils, out.chequeRemainderFils, chequeCount);
+  const proposedIncreaseFils = Number(out.proposedIncreaseFils);
+  const proposedIncreasePct = proposedFils > 0 && currentFils > 0 ? (proposedIncreaseFils / currentFils) * 100 : 0;
+  const overCapFils = Number(out.overCapFils);
+
+  let proposedStatus = 'none';
   if (proposedFils > 0) {
-    proposedIncreaseFils = proposedFils - currentFils;
-    proposedIncreasePct = currentFils > 0 ? (proposedIncreaseFils / currentFils) * 100 : 0;
-    overCapFils = proposedFils - maxAllowedFils;
-    if (overCapFils > 0) proposedStatus = 'over';
-    else if (proposedFils < currentFils) proposedStatus = 'decrease';
+    if (out.isOverCap) proposedStatus = 'over';
+    else if (out.isProposedDecrease) proposedStatus = 'decrease';
     else proposedStatus = 'within';
   }
 
   return {
-    config: cfg,
+    actionsAllowed: true,
+    status: 'ok',
+    errorField: null,
+    reason: null,
+    ruleSetId: engineRes.ruleSetId,
+    engineVersion: ENGINE_VERSION,
+    config: safeConfig,
     currentFils,
     indexFils,
     proposedFils,
     gapFils,
     belowPct,
+    belowPctBps,
+    belowPctMilli,
     slab,
     indexCapPct,
     effectiveCapPct,
@@ -244,12 +419,16 @@ function calculateRentCap(rawInput = {}, now = new Date()) {
 
 function encodeHash(cfg) {
   const params = new URLSearchParams();
-  params.set('cur', String(clampAed(cfg.currentRent, 90_000)));
-  params.set('idx', String(clampAed(cfg.marketIndexAvg, 115_000)));
-  if (clampAed(cfg.proposedRent, 0) > 0) params.set('ask', String(clampAed(cfg.proposedRent, 0)));
+  const cur = parseRentInput(cfg.currentRent, { allowZero: false, required: true });
+  const idx = parseRentInput(cfg.marketIndexAvg, { allowZero: false, required: true });
+  const ask = parseRentInput(cfg.proposedRent, { allowZero: true, required: false });
+  if (cur.status !== 'ok' || idx.status !== 'ok') return '';
+  params.set('cur', String(cur.value));
+  params.set('idx', String(idx.value));
+  if (ask.status === 'ok' && ask.value > 0) params.set('ask', String(ask.value));
   params.set('chq', String(normalizeCheques(cfg.cheques)));
-  if (cfg.leaseExpiry) params.set('exp', cfg.leaseExpiry);
-  if (cfg.noticeSentDate) params.set('ntc', cfg.noticeSentDate);
+  if (cfg.leaseExpiry && parseIsoUtc(cfg.leaseExpiry) !== null) params.set('exp', cfg.leaseExpiry.trim());
+  if (cfg.noticeSentDate && parseIsoUtc(cfg.noticeSentDate) !== null) params.set('ntc', cfg.noticeSentDate.trim());
   if (cfg.customNoticeEnabled) {
     params.set('cnd', String(normalizeNoticeDays(cfg.customNoticeDays, true)));
   }
@@ -257,31 +436,120 @@ function encodeHash(cfg) {
 }
 
 function decodeHash(hashStr) {
-  if (typeof hashStr !== 'string' || !hashStr.startsWith('#') || hashStr.length < 2) return null;
-  const params = new URLSearchParams(hashStr.slice(1));
-  if (!params.has('cur') && !params.has('idx')) return null;
-  const out = {};
-  if (params.has('cur')) out.currentRent = clampAed(params.get('cur'), 90_000);
-  if (params.has('idx')) out.marketIndexAvg = clampAed(params.get('idx'), 115_000);
-  if (params.has('ask')) out.proposedRent = clampAed(params.get('ask'), 0);
-  else out.proposedRent = 0;
-  if (params.has('chq')) out.cheques = normalizeCheques(params.get('chq'));
-  if (params.has('exp') && parseIsoUtc(params.get('exp')) !== null) out.leaseExpiry = params.get('exp');
-  if (params.has('ntc') && parseIsoUtc(params.get('ntc')) !== null) out.noticeSentDate = params.get('ntc');
-  if (params.has('cnd')) {
+  const parsed = _kit.parseStrictScenarioHash(hashStr, SHARE_KEYS);
+  if (parsed.status !== 'valid') return null;
+  const p = parsed.params;
+  if (!Object.hasOwn(p, 'cur') && !Object.hasOwn(p, 'idx')) return null;
+
+  const out = { proposedRent: 0 };
+  if (Object.hasOwn(p, 'cur')) {
+    const cur = parseRentInput(p.cur, { allowZero: false, required: true });
+    if (cur.status !== 'ok') return null;
+    out.currentRent = cur.value;
+  }
+  if (Object.hasOwn(p, 'idx')) {
+    const idx = parseRentInput(p.idx, { allowZero: false, required: true });
+    if (idx.status !== 'ok') return null;
+    out.marketIndexAvg = idx.value;
+  }
+  if (Object.hasOwn(p, 'ask')) {
+    const ask = parseRentInput(p.ask, { allowZero: true, required: false });
+    if (ask.status !== 'ok') return null;
+    out.proposedRent = ask.value;
+  }
+  if (Object.hasOwn(p, 'chq')) {
+    const chqNum = Number(p.chq);
+    if (!CHEQUE_OPTIONS.includes(chqNum)) return null;
+    out.cheques = chqNum;
+  }
+  if (Object.hasOwn(p, 'exp')) {
+    if (parseIsoUtc(p.exp) === null) return null;
+    out.leaseExpiry = p.exp;
+  }
+  if (Object.hasOwn(p, 'ntc')) {
+    if (parseIsoUtc(p.ntc) === null) return null;
+    out.noticeSentDate = p.ntc;
+  }
+  if (Object.hasOwn(p, 'cnd')) {
+    const cnd = parseCustomDaysInput(p.cnd);
+    if (cnd.status !== 'ok') return null;
     out.customNoticeEnabled = true;
-    out.customNoticeDays = normalizeNoticeDays(params.get('cnd'), true);
+    out.customNoticeDays = Number(cnd.value);
   }
   return normalizeState(out);
 }
 
+function validateStateV2(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
+  if (s.schemaVersion !== 2) return false;
+  if (parseRentInput(s.currentRent, { allowZero: false, required: true }).status !== 'ok') return false;
+  if (parseRentInput(s.marketIndexAvg, { allowZero: false, required: true }).status !== 'ok') return false;
+  if (parseRentInput(s.proposedRent, { allowZero: true, required: false }).status !== 'ok') return false;
+  if (!CHEQUE_OPTIONS.includes(Number(s.cheques))) return false;
+  if (typeof s.customNoticeEnabled !== 'boolean') return false;
+  if (parseCustomDaysInput(s.customNoticeDays).status !== 'ok') return false;
+  if (parseIsoUtc(s.leaseExpiry) === null) return false;
+  if (typeof s.noticeSentDate !== 'string') return false;
+  if (s.noticeSentDate !== '' && parseIsoUtc(s.noticeSentDate) === null) return false;
+  return true;
+}
+
+function migrateStateV1ToV2(v1) {
+  if (!v1 || typeof v1 !== 'object' || Array.isArray(v1)) return null;
+  const cur = parseRentInput(v1.currentRent, { allowZero: false, required: true });
+  const idx = parseRentInput(v1.marketIndexAvg, { allowZero: false, required: true });
+  const ask = parseRentInput(v1.proposedRent, { allowZero: true, required: false });
+  if (cur.status !== 'ok' || idx.status !== 'ok' || ask.status !== 'ok') return null;
+  const cheques = CHEQUE_OPTIONS.includes(Number(v1.cheques)) ? Number(v1.cheques) : 4;
+  const customNoticeEnabled = Boolean(v1.customNoticeEnabled);
+  const cnd = parseCustomDaysInput(v1.customNoticeDays ?? DEFAULT_NOTICE_DAYS);
+  const customNoticeDays = cnd.status === 'ok' ? Number(cnd.value) : DEFAULT_NOTICE_DAYS;
+  const leaseExpiry = parseIsoUtc(v1.leaseExpiry) !== null ? String(v1.leaseExpiry).trim() : defaultExpiryIso();
+  const noticeSentDate = typeof v1.noticeSentDate === 'string' && parseIsoUtc(v1.noticeSentDate) !== null
+    ? v1.noticeSentDate.trim()
+    : '';
+  return {
+    schemaVersion: 2,
+    currentRent: cur.value,
+    marketIndexAvg: idx.value,
+    proposedRent: ask.value,
+    cheques,
+    customNoticeEnabled,
+    customNoticeDays,
+    leaseExpiry,
+    noticeSentDate
+  };
+}
+
+function projectStateV2ToV1(v2) {
+  if (!validateStateV2(v2)) return { lossless: false, v1State: null };
+  return {
+    lossless: true,
+    v1State: {
+      schemaVersion: 1,
+      currentRent: Number(v2.currentRent),
+      marketIndexAvg: Number(v2.marketIndexAvg),
+      proposedRent: Number(v2.proposedRent || 0),
+      cheques: Number(v2.cheques),
+      customNoticeEnabled: Boolean(v2.customNoticeEnabled),
+      customNoticeDays: Number(v2.customNoticeDays),
+      leaseExpiry: v2.leaseExpiry,
+      noticeSentDate: v2.noticeSentDate
+    }
+  };
+}
+
 if (typeof module !== 'undefined') {
   module.exports = {
+    ENGINE_VERSION,
+    CALCULATOR_DESCRIPTOR,
     LAW_META,
     MAX_AED,
     DEFAULT_NOTICE_DAYS,
     CHEQUE_OPTIONS,
     RENT_SLABS,
+    parseRentInput,
+    parseCustomDaysInput,
     clampAed,
     toFils,
     fromFils,
@@ -296,6 +564,9 @@ if (typeof module !== 'undefined') {
     splitChequesFils,
     calculateRentCap,
     encodeHash,
-    decodeHash
+    decodeHash,
+    validateStateV2,
+    migrateStateV1ToV2,
+    projectStateV2ToV1
   };
 }

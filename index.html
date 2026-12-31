@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc-kit.js"></script>
+  <script defer src="./calc-descriptor.js"></script>
   <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
@@ -74,7 +76,7 @@
             <strong id="bdCapVal" class="num" dir="ltr">10%</strong>
           </div>
           <div class="bd-cell">
-            <span data-text="bdDeadline">90-Day Deadline</span>
+            <span id="bdDeadlineLabel" data-text="bdDeadline">90-Day Deadline</span>
             <strong id="bdDeadlineVal" class="num" dir="ltr">—</strong>
           </div>
           <div class="bd-cell">
@@ -199,7 +201,7 @@
         <div class="details-top-grid">
           <div class="card detail-card">
             <div class="detail-head">
-              <h2 class="card-subtitle" data-text="noticeCardTitle">90-Day Written Notice Check</h2>
+              <h2 id="noticeCardTitle" class="card-subtitle" data-text="noticeCardTitle">90-Day Written Notice Check</h2>
               <button id="copyNoticeBtn" type="button" class="btn-secondary btn-compact" data-text="copyNoticeBtn">Copy notice check</button>
             </div>
             <dl class="notice-dl">

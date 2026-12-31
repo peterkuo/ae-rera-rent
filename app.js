@@ -3,6 +3,7 @@
 const el = id => document.getElementById(id);
 const storageKey = 'ae-rera-rent.language';
 const stateKey = 'ae-rera-rent.state.v1';
+const stateV2Key = 'ae-rera-rent.state.v2';
 
 const language = el('language');
 const dialog = document.querySelector('dialog');
@@ -32,28 +33,51 @@ const RESET_STATE = Object.freeze({
   noticeSentDate: ''
 });
 
+const storageCtrl = CalculatorKit.createRevisionSafeStorage({
+  appId: 'ae-rera-rent',
+  legacyKey: stateKey,
+  v2Key: stateV2Key,
+  defaultState: { ...SAMPLE_STATE, schemaVersion: 2 },
+  validateV2: validateStateV2,
+  transformV1ToV2: migrateStateV1ToV2,
+  projectV2ToV1: projectStateV2ToV1
+});
+
 function loadInitialState() {
   try {
     const fromHash = typeof location !== 'undefined' ? decodeHash(location.hash) : null;
     if (fromHash) return fromHash;
   } catch {}
-  try {
-    const raw = localStorage.getItem(stateKey);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return normalizeState(parsed);
-    }
-  } catch {}
+  const loaded = storageCtrl.load();
+  if (loaded?.state && validateStateV2({ ...loaded.state, schemaVersion: 2 })) {
+    const s = loaded.state;
+    return normalizeState({
+      currentRent: s.currentRent,
+      marketIndexAvg: s.marketIndexAvg,
+      proposedRent: s.proposedRent,
+      cheques: s.cheques,
+      customNoticeEnabled: s.customNoticeEnabled,
+      customNoticeDays: s.customNoticeDays,
+      leaseExpiry: s.leaseExpiry,
+      noticeSentDate: s.noticeSentDate
+    });
+  }
   return normalizeState(SAMPLE_STATE);
 }
 
 let state = loadInitialState();
+let rawDraft = {
+  currentRent: String(state.currentRent),
+  marketIndexAvg: String(state.marketIndexAvg),
+  proposedRent: state.proposedRent > 0 ? String(state.proposedRent) : '',
+  customNoticeDays: String(state.customNoticeDays)
+};
 let undoSnapshot = null;
 let toastTimer = 0;
 
 function saveState() {
   try {
-    localStorage.setItem(stateKey, JSON.stringify({ ...state, schemaVersion: 1 }));
+    storageCtrl.save({ ...state, schemaVersion: 2 });
   } catch {}
 }
 
@@ -89,7 +113,7 @@ function currentLang() {
 }
 
 function ltr(value) {
-  return `\u2066${String(value ?? '')}\u2069`;
+  return CalculatorKit.isolateLtr(value, true);
 }
 
 function fmtAedFromFils(fils, code) {
@@ -113,8 +137,16 @@ function fmtSignedAedFromFils(fils, code) {
   return code === 'ar' ? `${ltr(sign + numStr)} د.إ` : ltr(`${sign}AED ${numStr}`);
 }
 
-function fmtPct(val, digits = 1) {
-  return Number(val.toFixed(digits)).toString();
+function fmtBelowPct(belowPct) {
+  for (const bound of [10, 20, 30, 40]) {
+    if (belowPct > bound && belowPct < bound + 0.1) {
+      const decimals = belowPct < bound + 0.001 ? 4 : 3;
+      const fixed = belowPct.toFixed(decimals).replace(/0+$/, '').replace(/\.$/, '');
+      if (Number(fixed) <= bound) return belowPct.toFixed(4);
+      return fixed;
+    }
+  }
+  return Number(belowPct.toFixed(1)).toString();
 }
 
 async function copyText(text) {
@@ -141,13 +173,19 @@ async function copyText(text) {
 }
 
 function syncInputsFromState() {
-  el('currentRent').value = String(state.currentRent);
-  el('marketIndexAvg').value = String(state.marketIndexAvg);
-  el('proposedRent').value = state.proposedRent > 0 ? String(state.proposedRent) : '';
+  rawDraft = {
+    currentRent: String(state.currentRent),
+    marketIndexAvg: String(state.marketIndexAvg),
+    proposedRent: state.proposedRent > 0 ? String(state.proposedRent) : '',
+    customNoticeDays: String(state.customNoticeDays)
+  };
+  el('currentRent').value = rawDraft.currentRent;
+  el('marketIndexAvg').value = rawDraft.marketIndexAvg;
+  el('proposedRent').value = rawDraft.proposedRent;
   el('leaseExpiry').value = state.leaseExpiry;
   el('noticeSentDate').value = state.noticeSentDate;
   el('customNoticeEnabled').checked = state.customNoticeEnabled;
-  el('customNoticeDays').value = String(state.customNoticeDays);
+  el('customNoticeDays').value = rawDraft.customNoticeDays;
   el('customDaysWrap').hidden = !state.customNoticeEnabled;
 
   for (const btn of document.querySelectorAll('.chq-btn')) {
@@ -161,69 +199,81 @@ function syncInputsFromState() {
   }
 }
 
+const fieldWarnings = new Map();
+function setFieldValidity(inputId, isInvalid, message) {
+  const input = el(inputId);
+  if (!input) return;
+  const box = input.closest('.input-box');
+  if (box) box.classList.toggle('is-invalid', isInvalid);
+  input.setAttribute('aria-invalid', String(isInvalid));
+  let note = fieldWarnings.get(inputId);
+  if (!note && isInvalid && box) {
+    note = document.createElement('small');
+    note.className = 'field-warning';
+    note.setAttribute('role', 'alert');
+    note.dataset.fieldWarning = inputId;
+    box.after(note);
+    fieldWarnings.set(inputId, note);
+  }
+  if (note) {
+    note.hidden = !isInvalid;
+    note.textContent = isInvalid ? message : '';
+  }
+}
+
+function getEffectiveRawInputs() {
+  const curInput = el('currentRent');
+  const idxInput = el('marketIndexAvg');
+  const askInput = el('proposedRent');
+  const cndInput = el('customNoticeDays');
+  return {
+    currentRent: curInput?.validity?.badInput ? '__BAD__' : rawDraft.currentRent,
+    marketIndexAvg: idxInput?.validity?.badInput ? '__BAD__' : rawDraft.marketIndexAvg,
+    proposedRent: askInput?.validity?.badInput ? '__BAD__' : rawDraft.proposedRent,
+    customNoticeDays: cndInput?.validity?.badInput ? '__BAD__' : rawDraft.customNoticeDays
+  };
+}
+
+function updateNoticeHeadingLabels(days, t) {
+  if (days !== 90) {
+    el('tabDetails').textContent = t.tabDetailsDyn.replaceAll('{days}', String(days));
+    el('bdDeadlineLabel').textContent = t.bdDeadlineDyn.replaceAll('{days}', String(days));
+    el('noticeCardTitle').textContent = t.noticeCardTitleDyn.replaceAll('{days}', String(days));
+  } else {
+    el('tabDetails').textContent = t.tabDetails;
+    el('bdDeadlineLabel').textContent = t.bdDeadline;
+    el('noticeCardTitle').textContent = t.noticeCardTitle;
+  }
+}
+
 function renderResults() {
   const code = currentLang();
   const t = messages[code];
-  const res = calculateRentCap(state);
+  const raw = getEffectiveRawInputs();
 
-  // Hero metric & cap badge
-  el('heroRent').textContent = fmtAedFromFils(res.maxAllowedFils, code);
-  if (res.effectiveCapPct > 0) {
-    el('heroSub').textContent = t.heroSub
-      .replaceAll('{delta}', fmtSignedAedFromFils(res.maxIncreaseFils, code))
-      .replaceAll('{pct}', String(res.effectiveCapPct))
-      .replaceAll('{monthly}', fmtAedFromFils(res.monthlyFils, code));
-  } else {
-    el('heroSub').textContent = t.heroZeroSub;
-  }
+  const curOk = parseRentInput(raw.currentRent, { allowZero: false, required: true }).status === 'ok';
+  const idxOk = parseRentInput(raw.marketIndexAvg, { allowZero: false, required: true }).status === 'ok';
+  const askOk = parseRentInput(raw.proposedRent, { allowZero: true, required: false }).status === 'ok';
+  const cndOk = !state.customNoticeEnabled || parseCustomDaysInput(raw.customNoticeDays).status === 'ok';
 
-  const badge = el('capBadge');
-  badge.classList.remove('is-warn', 'is-blocked');
-  if (res.noticeBlocksIncrease) {
-    badge.textContent = t.heroCapBlockedPill;
-    badge.classList.add('is-blocked');
-  } else {
-    badge.textContent = t.heroCapPill.replaceAll('{pct}', String(res.indexCapPct));
-    if (res.indexCapPct >= 15) badge.classList.add('is-warn');
-  }
+  setFieldValidity('currentRent', !curOk, t.invalidFieldPositive);
+  setFieldValidity('marketIndexAvg', !idxOk, t.invalidFieldPositive);
+  setFieldValidity('proposedRent', !askOk, t.invalidFieldProposed);
+  setFieldValidity('customNoticeDays', state.customNoticeEnabled && !cndOk, t.invalidFieldCustomDays);
 
-  // Proposed rent verdict
-  const verdictEl = el('proposedVerdict');
-  const verdictText = el('proposedVerdictText');
-  verdictEl.classList.remove('is-ok', 'is-over', 'is-neutral');
-  if (res.proposedStatus === 'none') {
-    verdictEl.classList.add('is-neutral');
-    verdictText.textContent = t.verdictNoAsk;
-  } else if (res.proposedStatus === 'over') {
-    verdictEl.classList.add('is-over');
-    const tpl = res.noticeBlocksIncrease ? t.verdictOverNotice : t.verdictOver;
-    verdictText.textContent = tpl
-      .replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code))
-      .replaceAll('{diff}', fmtAedFromFils(res.overCapFils, code))
-      .replaceAll('{days}', String(res.requiredNoticeDays));
-  } else if (res.proposedStatus === 'decrease') {
-    verdictEl.classList.add('is-ok');
-    verdictText.textContent = t.verdictDecrease
-      .replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code))
-      .replaceAll('{diff}', fmtAedFromFils(Math.abs(res.proposedIncreaseFils), code));
-  } else {
-    verdictEl.classList.add('is-ok');
-    verdictText.textContent = t.verdictWithin.replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code));
-  }
+  const res = calculateRentCap({
+    ...state,
+    currentRent: raw.currentRent,
+    marketIndexAvg: raw.marketIndexAvg,
+    proposedRent: raw.proposedRent,
+    customNoticeDays: state.customNoticeEnabled ? raw.customNoticeDays : state.customNoticeDays
+  });
 
-  // 4-cell breakdown
-  el('bdBelowVal').textContent = fmtPct(res.belowPct, 1) + '%';
-  el('bdCapVal').textContent = res.noticeBlocksIncrease
-    ? `0% (${res.indexCapPct}%)`
-    : `${res.indexCapPct}%`;
-  el('bdDeadlineVal').textContent = res.deadlineIso || '—';
-  const firstCheque = res.chequeScheduleFils[0] ?? res.maxAllowedFils;
-  el('bdChequesVal').textContent = t.chequesFmt
-    .replaceAll('{n}', ltr(res.config.cheques))
-    .replaceAll('{amt}', fmtAedFromFils(firstCheque, code));
+  updateNoticeHeadingLabels(res.requiredNoticeDays, t);
 
-  // 90-day notice details
+  // Notice check section (always available from dates)
   const deadlineLtr = res.deadlineIso ? ltr(res.deadlineIso) : '—';
+  el('bdDeadlineVal').textContent = res.deadlineIso || '—';
   el('noticeDeadlineLabel').textContent = t.noticeDeadlineLabel.replaceAll('{days}', ltr(res.requiredNoticeDays));
   el('noticeDeadlineVal').textContent = res.deadlineIso || '—';
   if (!res.config.noticeSentDate) {
@@ -263,8 +313,118 @@ function renderResults() {
     noteEl.textContent = t.noticeStatusPendingPast.replaceAll('{deadline}', deadlineLtr);
   }
 
-  // Cheque split list
+  // Cross-year reviewDue yellow banner (R130) — warn only, never lock calculation
+  const banner = el('lawReviewBanner');
+  if (isLawReviewDue()) {
+    banner.hidden = false;
+    banner.textContent = t.lawReviewWarn.replaceAll('{reviewDue}', LAW_META.reviewDue);
+  } else {
+    banner.hidden = true;
+  }
+
+  // Retract derived outputs cleanly on invalid/missing/non-positive inputs (AE-RERA-RENT-P1-001)
+  const shareBtn = el('shareBtn');
+  const copySummaryBtn = el('copySummaryBtn');
+  const printBtn = el('printBtn');
+  const heroRent = el('heroRent');
+  const badge = el('capBadge');
+  const verdictEl = el('proposedVerdict');
+  const verdictText = el('proposedVerdictText');
   const list = el('chequeList');
+
+  if (!res.actionsAllowed) {
+    heroRent.textContent = '—';
+    heroRent.classList.add('is-retracted');
+    el('heroSub').textContent = t.invalidRentSub;
+    badge.classList.remove('is-warn');
+    badge.classList.add('is-blocked');
+    badge.textContent = '—';
+
+    verdictEl.classList.remove('is-ok', 'is-neutral');
+    verdictEl.classList.add('is-over');
+    if (res.errorField === 'customNoticeDays') verdictText.textContent = t.invalidCustomDaysVerdict;
+    else if (res.errorField === 'proposedRent') verdictText.textContent = t.invalidProposedVerdict;
+    else verdictText.textContent = t.invalidRentVerdict;
+
+    el('bdBelowVal').textContent = '—';
+    el('bdCapVal').textContent = '—';
+    el('bdChequesVal').textContent = '—';
+
+    list.textContent = '';
+    const emptyLi = document.createElement('li');
+    emptyLi.className = 'cheque-empty';
+    emptyLi.textContent = t.invalidChequesNote;
+    list.append(emptyLi);
+
+    for (const item of document.querySelectorAll('#slabStrip .slab-item')) {
+      item.classList.remove('is-current');
+    }
+    el('printInputsSummary').textContent = t.invalidRentSub;
+
+    shareBtn.disabled = true;
+    copySummaryBtn.disabled = true;
+    printBtn.disabled = true;
+    return;
+  }
+
+  shareBtn.disabled = false;
+  copySummaryBtn.disabled = false;
+  printBtn.disabled = false;
+  heroRent.classList.remove('is-retracted');
+
+  // Hero metric & cap badge
+  heroRent.textContent = fmtAedFromFils(res.maxAllowedFils, code);
+  if (res.effectiveCapPct > 0) {
+    el('heroSub').textContent = t.heroSub
+      .replaceAll('{delta}', fmtSignedAedFromFils(res.maxIncreaseFils, code))
+      .replaceAll('{pct}', String(res.effectiveCapPct))
+      .replaceAll('{monthly}', fmtAedFromFils(res.monthlyFils, code));
+  } else {
+    el('heroSub').textContent = t.heroZeroSub;
+  }
+
+  badge.classList.remove('is-warn', 'is-blocked');
+  if (res.noticeBlocksIncrease) {
+    badge.textContent = t.heroCapBlockedPill;
+    badge.classList.add('is-blocked');
+  } else {
+    badge.textContent = t.heroCapPill.replaceAll('{pct}', String(res.indexCapPct));
+    if (res.indexCapPct >= 15) badge.classList.add('is-warn');
+  }
+
+  // Proposed rent verdict
+  verdictEl.classList.remove('is-ok', 'is-over', 'is-neutral');
+  if (res.proposedStatus === 'none') {
+    verdictEl.classList.add('is-neutral');
+    verdictText.textContent = t.verdictNoAsk;
+  } else if (res.proposedStatus === 'over') {
+    verdictEl.classList.add('is-over');
+    const tpl = res.noticeBlocksIncrease ? t.verdictOverNotice : t.verdictOver;
+    verdictText.textContent = tpl
+      .replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code))
+      .replaceAll('{diff}', fmtAedFromFils(res.overCapFils, code))
+      .replaceAll('{days}', String(res.requiredNoticeDays));
+  } else if (res.proposedStatus === 'decrease') {
+    verdictEl.classList.add('is-ok');
+    verdictText.textContent = t.verdictDecrease
+      .replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code))
+      .replaceAll('{diff}', fmtAedFromFils(Math.abs(res.proposedIncreaseFils), code));
+  } else {
+    verdictEl.classList.add('is-ok');
+    verdictText.textContent = t.verdictWithin.replaceAll('{ask}', fmtAedFromFils(res.proposedFils, code));
+  }
+
+  // 4-cell breakdown
+  el('bdBelowVal').textContent = fmtBelowPct(res.belowPct) + '%';
+  el('bdCapVal').textContent = res.noticeBlocksIncrease
+    ? `0% (${res.indexCapPct}%)`
+    : `${res.indexCapPct}%`;
+  const firstCheque = res.chequeScheduleFils[0] ?? res.maxAllowedFils;
+  el('bdChequesVal').textContent = t.chequesFmt
+    .replaceAll('{n}', ltr(res.config.cheques))
+    .replaceAll('{amt}', fmtAedFromFils(firstCheque, code));
+
+  // Cheque split list
   list.textContent = '';
   res.chequeScheduleFils.forEach((fils, idx) => {
     const li = document.createElement('li');
@@ -287,25 +447,17 @@ function renderResults() {
   const chqWord = res.config.cheques === 1 ? t.chequeWord1 : t.chequeWordN.replaceAll('{n}', String(res.config.cheques));
   el('printInputsSummary').textContent =
     `${fmtAedFromFils(res.currentFils, code)} → ${fmtAedFromFils(res.indexFils, code)} · ${chqWord} · ${res.config.leaseExpiry}`;
-
-  // Cross-year reviewDue yellow banner (R130)
-  const banner = el('lawReviewBanner');
-  if (isLawReviewDue()) {
-    banner.hidden = false;
-    banner.textContent = t.lawReviewWarn.replaceAll('{reviewDue}', LAW_META.reviewDue);
-  } else {
-    banner.hidden = true;
-  }
 }
 
 function buildSummaryText() {
   const code = currentLang();
   const t = messages[code];
   const res = calculateRentCap(state);
+  if (!res.actionsAllowed) return t.invalidRentVerdict;
   return t.summaryTemplate
     .replaceAll('{current}', fmtAedFromFils(res.currentFils, code))
     .replaceAll('{index}', fmtAedFromFils(res.indexFils, code))
-    .replaceAll('{belowPct}', fmtPct(res.belowPct, 1))
+    .replaceAll('{belowPct}', fmtBelowPct(res.belowPct))
     .replaceAll('{indexCap}', String(res.indexCapPct))
     .replaceAll('{effCap}', String(res.effectiveCapPct))
     .replaceAll('{maxRent}', fmtAedFromFils(res.maxAllowedFils, code))
@@ -344,16 +496,53 @@ function translate() {
   renderResults();
 }
 
-function updateAndRender(nextPartial) {
-  state = normalizeState({ ...state, ...nextPartial });
-  saveState();
-  renderResults();
+function updatePresetsActive() {
   for (const btn of document.querySelectorAll('[data-cur-preset]')) {
-    btn.classList.toggle('is-active', Number(btn.dataset.curPreset) === state.currentRent);
+    btn.classList.toggle('is-active', Number(btn.dataset.curPreset) === state.currentRent && rawDraft.currentRent === String(state.currentRent));
   }
   for (const btn of document.querySelectorAll('[data-idx-preset]')) {
-    btn.classList.toggle('is-active', Number(btn.dataset.idxPreset) === state.marketIndexAvg);
+    btn.classList.toggle('is-active', Number(btn.dataset.idxPreset) === state.marketIndexAvg && rawDraft.marketIndexAvg === String(state.marketIndexAvg));
   }
+}
+
+function updateAndRender(nextPartial, draftOverrides = null) {
+  if (draftOverrides) {
+    rawDraft = { ...rawDraft, ...draftOverrides };
+  }
+  const curDraftCheck = parseRentInput(rawDraft.currentRent, { allowZero: false, required: true });
+  const idxDraftCheck = parseRentInput(rawDraft.marketIndexAvg, { allowZero: false, required: true });
+  const askDraftCheck = parseRentInput(rawDraft.proposedRent, { allowZero: true, required: false });
+  const nextCustomEnabled = Object.hasOwn(nextPartial, 'customNoticeEnabled')
+    ? Boolean(nextPartial.customNoticeEnabled)
+    : state.customNoticeEnabled;
+  const cndDraftCheck = parseCustomDaysInput(rawDraft.customNoticeDays);
+
+  const canPersist =
+    curDraftCheck.status === 'ok' &&
+    idxDraftCheck.status === 'ok' &&
+    askDraftCheck.status === 'ok' &&
+    (!nextCustomEnabled || cndDraftCheck.status === 'ok');
+
+  if (canPersist) {
+    state = normalizeState({
+      ...state,
+      ...nextPartial,
+      currentRent: curDraftCheck.value,
+      marketIndexAvg: idxDraftCheck.value,
+      proposedRent: askDraftCheck.value,
+      customNoticeDays: cndDraftCheck.status === 'ok' ? Number(cndDraftCheck.value) : state.customNoticeDays
+    });
+    saveState();
+  } else {
+    state = normalizeState({
+      ...state,
+      ...Object.fromEntries(
+        Object.entries(nextPartial).filter(([k]) => !['currentRent', 'marketIndexAvg', 'proposedRent', 'customNoticeDays'].includes(k))
+      )
+    });
+  }
+  renderResults();
+  updatePresetsActive();
 }
 
 language.onchange = () => {
@@ -387,10 +576,10 @@ function switchTab(tab) {
 el('tabInputs').onclick = () => switchTab('inputs');
 el('tabDetails').onclick = () => switchTab('details');
 
-// Live inputs
-el('currentRent').oninput = e => updateAndRender({ currentRent: e.target.value || 0 });
-el('marketIndexAvg').oninput = e => updateAndRender({ marketIndexAvg: e.target.value || 0 });
-el('proposedRent').oninput = e => updateAndRender({ proposedRent: e.target.value || 0 });
+// Live inputs (keep raw user text so empty/negative/invalid inputs retract cleanly)
+el('currentRent').oninput = e => updateAndRender({}, { currentRent: e.target.value });
+el('marketIndexAvg').oninput = e => updateAndRender({}, { marketIndexAvg: e.target.value });
+el('proposedRent').oninput = e => updateAndRender({}, { proposedRent: e.target.value });
 el('leaseExpiry').oninput = e => updateAndRender({ leaseExpiry: e.target.value });
 el('noticeSentDate').oninput = e => updateAndRender({ noticeSentDate: e.target.value });
 
@@ -400,35 +589,41 @@ el('clearNoticeBtn').onclick = () => {
 };
 
 el('rentDown').onclick = () => {
-  const next = Math.max(0, state.currentRent - 5000);
-  updateAndRender({ currentRent: next });
+  const parsed = parseRentInput(rawDraft.currentRent, { allowZero: false, required: true });
+  const base = parsed.status === 'ok' ? parsed.value : state.currentRent;
+  const next = Math.max(1, base - 5000);
   el('currentRent').value = String(next);
+  updateAndRender({ currentRent: next }, { currentRent: String(next) });
 };
 el('rentUp').onclick = () => {
-  const next = Math.min(MAX_AED, state.currentRent + 5000);
-  updateAndRender({ currentRent: next });
+  const parsed = parseRentInput(rawDraft.currentRent, { allowZero: false, required: true });
+  const base = parsed.status === 'ok' ? parsed.value : state.currentRent;
+  const next = Math.min(MAX_AED, base + 5000);
   el('currentRent').value = String(next);
+  updateAndRender({ currentRent: next }, { currentRent: String(next) });
 };
 
 for (const btn of document.querySelectorAll('[data-cur-preset]')) {
   btn.onclick = () => {
     const val = Number(btn.dataset.curPreset);
-    updateAndRender({ currentRent: val });
     el('currentRent').value = String(val);
+    updateAndRender({ currentRent: val }, { currentRent: String(val) });
   };
 }
 for (const btn of document.querySelectorAll('[data-idx-preset]')) {
   btn.onclick = () => {
     const val = Number(btn.dataset.idxPreset);
-    updateAndRender({ marketIndexAvg: val });
     el('marketIndexAvg').value = String(val);
+    updateAndRender({ marketIndexAvg: val }, { marketIndexAvg: String(val) });
   };
 }
 for (const btn of document.querySelectorAll('.chq-btn')) {
   btn.onclick = () => {
     const val = Number(btn.dataset.cheques);
     updateAndRender({ cheques: val });
-    syncInputsFromState();
+    for (const b of document.querySelectorAll('.chq-btn')) {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.cheques) === state.cheques));
+    }
   };
 }
 
@@ -438,7 +633,7 @@ el('customNoticeEnabled').onchange = e => {
   updateAndRender({ customNoticeEnabled: enabled });
 };
 el('customNoticeDays').oninput = e => {
-  updateAndRender({ customNoticeDays: e.target.value });
+  updateAndRender({}, { customNoticeDays: e.target.value });
 };
 
 el('sampleBtn').onclick = () => {
@@ -481,7 +676,10 @@ el('copyNoticeBtn').onclick = async () => {
   const code = currentLang();
   const t = messages[code];
   const res = calculateRentCap(state);
-  const text = `${t.noticeCardTitle}\n` +
+  const title = res.requiredNoticeDays !== 90
+    ? t.noticeCardTitleDyn.replaceAll('{days}', String(res.requiredNoticeDays))
+    : t.noticeCardTitle;
+  const text = `${title}\n` +
     `${t.leaseExpiryLabel}: ${res.config.leaseExpiry}\n` +
     `${t.noticeDeadlineLabel.replaceAll('{days}', String(res.requiredNoticeDays))}: ${res.deadlineIso}\n` +
     `${el('noticeStatusNote').textContent}`;
@@ -495,6 +693,10 @@ el('shareBtn').onclick = async () => {
   const code = currentLang();
   const t = messages[code];
   const res = calculateRentCap(state);
+  if (!res.actionsAllowed) {
+    showToast(t.invalidRentSub);
+    return;
+  }
   const hash = encodeHash(state);
   const baseUrl = /^https?:$/.test(location.protocol) ? location.origin + location.pathname + hash : '';
   const askInfo = res.proposedFils > 0 ? fmtAedFromFils(res.proposedFils, code) : '—';

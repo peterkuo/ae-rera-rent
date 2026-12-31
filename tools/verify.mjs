@@ -127,6 +127,65 @@ test('Dubai Decree 43/2013 5-slab rent cap, zero-fils cheque split, and Date.UTC
   };
   const decoded = calc.decodeHash(calc.encodeHash(sample));
   assert.deepEqual(decoded, sample);
+
+  // Strict hash rejection (no leading ?, empty segments, duplicates, unknown keys, non-positive rents)
+  for (const bad of ['#?cur=90000&idx=100000', '#cur=90000&&idx=100000', '#cur=90000&cur=80000', '#cur=90000&evil=1', '#cur=0&idx=100000', '#cur=90000&idx=-100000']) {
+    assert.equal(calc.decodeHash(bad), null, 'Should reject malformed hash: ' + bad);
+  }
+});
+
+test('calculator-kit adapter: AE-RERA-RENT-P1-001 invalid input retraction, exact boundaries & v1<->v2 migration', () => {
+  // Retract on empty, 0, negative, excess decimals, malformed grouping
+  for (const bad of ['', '0', 0, -100_000, '-100000', '100000.123', '100,00', '100000001']) {
+    const rIdx = calc.calculateRentCap({ currentRent: 90_000, marketIndexAvg: bad, proposedRent: 110_000 });
+    assert.equal(rIdx.actionsAllowed, false, 'marketIndexAvg=' + JSON.stringify(bad));
+    assert.equal(rIdx.maxAllowedFils, null);
+    assert.equal(rIdx.effectiveCapPct, null);
+    assert.deepEqual(rIdx.chequeScheduleFils, []);
+
+    const rCur = calc.calculateRentCap({ currentRent: bad, marketIndexAvg: 100_000 });
+    assert.equal(rCur.actionsAllowed, false, 'currentRent=' + JSON.stringify(bad));
+    assert.equal(rCur.maxAllowedFils, null);
+  }
+
+  // Invalid proposed rent retracts safely
+  const badAsk = calc.calculateRentCap({ currentRent: 90_000, marketIndexAvg: 100_000, proposedRent: '-5000' });
+  assert.equal(badAsk.actionsAllowed, false);
+  assert.equal(badAsk.errorField, 'proposedRent');
+
+  // Exact 1-AED Decree 43/2013 slab transitions
+  assert.equal(calc.calculateRentCap({ currentRent: 90_000, marketIndexAvg: 100_000 }).indexCapPct, 0);
+  assert.equal(calc.calculateRentCap({ currentRent: 90_000, marketIndexAvg: 100_001 }).indexCapPct, 5);
+  assert.equal(calc.calculateRentCap({ currentRent: 80_000, marketIndexAvg: 100_000 }).indexCapPct, 5);
+  assert.equal(calc.calculateRentCap({ currentRent: 80_000, marketIndexAvg: 100_001 }).indexCapPct, 10);
+  assert.equal(calc.calculateRentCap({ currentRent: 70_000, marketIndexAvg: 100_000 }).indexCapPct, 10);
+  assert.equal(calc.calculateRentCap({ currentRent: 70_000, marketIndexAvg: 100_001 }).indexCapPct, 15);
+  assert.equal(calc.calculateRentCap({ currentRent: 60_000, marketIndexAvg: 100_000 }).indexCapPct, 15);
+  assert.equal(calc.calculateRentCap({ currentRent: 60_000, marketIndexAvg: 100_001 }).indexCapPct, 20);
+
+  // Law 33/2008 reviewDue synced to R0 LAW-SPEC.md (2027-01-15)
+  assert.equal(calc.LAW_META.reviewDue, '2027-01-15');
+  assert.equal(calc.isLawReviewDue('2027-01-15'), false);
+  assert.equal(calc.isLawReviewDue('2027-01-16'), true);
+
+  // Lossless v1 -> v2 -> v1 migration round-trip
+  const v1 = {
+    schemaVersion: 1,
+    currentRent: 75_000,
+    marketIndexAvg: 100_000,
+    proposedRent: 90_000,
+    cheques: 6,
+    customNoticeEnabled: true,
+    customNoticeDays: 60,
+    leaseExpiry: '2027-08-15',
+    noticeSentDate: '2027-06-16'
+  };
+  const v2 = calc.migrateStateV1ToV2(v1);
+  assert.equal(calc.validateStateV2(v2), true);
+  const back = calc.projectStateV2ToV1(v2);
+  assert.equal(back.lossless, true);
+  assert.deepEqual(back.v1State, v1);
+  assert.equal(calc.migrateStateV1ToV2({ ...v1, marketIndexAvg: 0 }), null);
 });
 
 test('one portable file with same version and full license', () => {

@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "AE-RERA-AMOUNT-001: AED amounts with up to 2 decimal places (fils), strict comma grouping, non-negative, max 100,000,000.00 AED",
+      "regional": true
+    },
+    "currentRentField": {
+      "kind": "field",
+      "basis": "AE-RERA-FIELD-CURRENT-001: Current rent must be strictly positive (<=100,000,000 AED) and recovers cleanly",
+      "regional": true
+    },
+    "marketIndexAvgField": {
+      "kind": "field",
+      "basis": "AE-RERA-RENT-P1-001: Market index average must be strictly positive; empty, 0, and negative values retract derived rent cap",
+      "regional": true
+    },
+    "slab10PctBoundary": {
+      "kind": "boundary",
+      "basis": "AE-DLD-DECREE43-10PCT: Up to 10% below avg -> 0%; >10% -> 5%",
+      "regional": true
+    },
+    "slab20PctBoundary": {
+      "kind": "boundary",
+      "basis": "AE-DLD-DECREE43-20PCT: Up to 20% below avg -> 5%; >20% -> 10%",
+      "regional": true
+    },
+    "slab30PctBoundary": {
+      "kind": "boundary",
+      "basis": "AE-DLD-DECREE43-30PCT: Up to 30% below avg -> 10%; >30% -> 15%",
+      "regional": true
+    },
+    "slab40PctBoundary": {
+      "kind": "boundary",
+      "basis": "AE-DLD-DECREE43-40PCT: Up to 40% below avg -> 15%; >40% -> 20%",
+      "regional": true
+    },
+    "notice90DayBoundary": {
+      "kind": "boundary",
+      "basis": "AE-LAW33-2008-ART14-90D: Notice < 90 days -> 0% enforceable cap; >= 90 days -> RERA index cap applies",
+      "regional": true
+    }
+  }
+}
